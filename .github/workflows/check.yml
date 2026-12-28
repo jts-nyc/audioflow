@@ -14,6 +14,6 @@ jobs:
         with:
           persist-credentials: false
       - run: swift test
-      - run: ./scripts/build.sh
-      - run: python3 scripts/mcp-test.py
+      - run: ./scripts/install.sh
+      - run: python3 scripts/mcp-test.py "$HOME/.local/bin/audioflow" mcp
       - run: unzip -t dist/audioflow.mcpb

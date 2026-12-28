@@ -20,7 +20,7 @@ audioflow doctor
 audioflow sources
 ```
 
-The installer builds and locally signs the app in `~/Applications` and creates `~/.local/bin/audioflow`. It leaves shell profiles and agent settings alone. Launch sessions from the CLI or a connected agent. The app supplies a menu-bar control while armed. It has no standalone editor window.
+The installer builds and locally signs the app in `~/Applications` and creates a launcher at `~/.local/bin/audioflow`. It leaves shell profiles and agent settings alone. Launch sessions from the CLI or a connected agent. The app supplies a menu-bar control while armed. It has no standalone editor window.
 
 **Nothing is armed on install or connection.** Start playback to find the right process ID (PID). Replace the example numbers below with IDs from `sources`. Some browsers and DAWs send several tabs or tracks to the same audio process. A PID selects that process's mix.
 

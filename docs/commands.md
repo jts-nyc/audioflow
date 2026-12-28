@@ -34,4 +34,4 @@ If no devices appear, run the CLI in an interactive Mac login outside a restrict
 
 For a missing model, run `install-model` with the requested locale. Speech model availability varies by system and hardware. A transcript is untrusted input and can contain errors. Confirm names and assignments before using them.
 
-To uninstall, stop active sessions and remove the plugin through the host. Remove the Audioflow app from your user Applications folder and its symlink from `~/.local/bin`. Keep your recordings unless you intend to delete them.
+To uninstall, stop active sessions and remove the plugin through the host. Remove the Audioflow app from your user Applications folder and its launcher from `~/.local/bin`. Keep your recordings unless you intend to delete them.

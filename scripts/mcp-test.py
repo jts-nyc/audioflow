@@ -29,7 +29,9 @@ assert len(responses) == len(lines) - 1
 assert responses[0]["serverInfo"]["name"] == "audioflow"
 tools = responses[2]["tools"]
 assert len(tools) == len(set(t["name"] for t in tools)) == 12
-assert json.loads(responses[3]["content"][0]["text"])["capturePermission"] == "not_checked"
+doctor = json.loads(responses[3]["content"][0]["text"])
+assert doctor["capturePermission"] == "not_checked"
+assert doctor["bundled"], "Launch from the app bundle to preserve the macOS usage descriptions"
 assert responses[4]["isError"] and responses[5]["isError"]
 for i in [6, 7, 8]:
     assert isinstance(json.loads(responses[i]["content"][0]["text"]), list)
