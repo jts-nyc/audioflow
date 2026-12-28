@@ -51,6 +51,8 @@ struct DesktopRoot: View {
       VStack(spacing: 0) {
         if studio.page == .library {
           LibraryView()
+        } else if studio.page == .timing {
+          TimingView(lab: studio.lab)
         } else if studio.page == .settings {
           SettingsView()
         } else {
@@ -137,6 +139,9 @@ private struct Sidebar: View {
           }
           Divider().padding(.vertical, 12)
           row("Library", "folder", s.page == .library, false) { s.select(.library) }
+          row(Workspace.timing.title, Workspace.timing.symbol, s.page == .timing, false) {
+            s.select(.timing)
+          }
         }
       }
       Spacer(minLength: 10)

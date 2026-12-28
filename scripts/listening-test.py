@@ -41,8 +41,8 @@ def call(name, expect_error=False, **args):
                 len(f.readframes(f.getnframes()))
                 == 2 * f.getnchannels() * f.getnframes()
             )
-    if name in ("listen", "isolate", "recall", "compare", "inspect"):
-        expected = {"compare": 2, "inspect": 0}.get(name, 1)
+    if name in ("listen", "isolate", "recall", "compare", "inspect", "phase_preview"):
+        expected = {"compare": 2, "inspect": 0, "phase_preview": 2}.get(name, 1)
         assert len(blocks) == expected + 1
         assert all(c["trackDroppedFrames"] == 0 for c in data["clips"])
     return data
@@ -99,7 +99,7 @@ def verify_signal(saved):
 
 def smoke():
     request("initialize", {"protocolVersion": "2025-11-25", "capabilities": {}})
-    assert len(request("tools/list", {})["tools"]) == 17
+    assert len(request("tools/list", {})["tools"]) == 21
     a, b = [p.pid for p in players[:2]]
     assert not call("doctor")["agentAudioExcerpts"]
     assert "sharing is off" in call("listen", True, pid=a, seconds=1)
@@ -144,6 +144,23 @@ def smoke():
         print("Saved test fixture", saved["folder"])
         assert all(t["report"]["droppedFrames"] == 0 for t in saved["tracks"])
         verify_signal(saved)
+        args = dict(
+            id=saved["id"],
+            referenceTrack=1,
+            referenceChannel=1,
+            targetTrack=1,
+            targetChannel=2,
+            seconds=2,
+        )
+        assert not call("calibrate", **args)["calibration"]["stable"]
+        check = call("phase", mode="bleed", **args)
+        assert check["soundcheck"]["protected"] and not check["soundcheck"]["choices"]
+        call("phase", True, mode="other", **args)
+        call("phase", True, path="/tmp/file.wav", **args)
+        if saved.get("sharedAppClock"):
+            aligned = call("sync", id=saved["id"])
+            assert len(aligned["files"]) == len(players)
+            assert all(step == 1 for step in aligned["sourceSteps"])
         ref = {"id": saved["id"], "track": 2, "start": 0.5}
         mono = call("isolate", **ref, channel=2, seconds=1)
         assert mono["clips"][0]["channels"] == 1
@@ -157,6 +174,25 @@ def smoke():
             and abs(second["previewGainDB"]) < 0.05
         )
         print("Matched gains", first["previewGainDB"], second["previewGainDB"])
+        with sp.Popen([Path(tmp) / "signal", "bursts"]) as pulse:
+            try:
+                time.sleep(0.8)
+                capture = call("start", seconds=6, pids=[pulse.pid])
+                time.sleep(3)
+                stereo = call("stop", id=capture["id"])
+                print("Soundcheck fixture", stereo["folder"])
+                test_pair = {**args, "id": stereo["id"]}
+                analysis = call("phase", **test_pair)
+                choice = analysis["soundcheck"]["choices"][0]
+                rate = stereo["tracks"][0]["report"]["sampleRate"]
+                assert (
+                    choice["invert"]
+                    and abs(choice["advanceSamples"] - 24 * rate / 48000) <= 1
+                )
+                preview = call("phase_preview", choice=1, **test_pair)
+                assert [c["label"] for c in preview["clips"]] == ["A", "B"]
+            finally:
+                pulse.terminate()
         again = call("save", id=key)
         print("Post-comparison fixture", again["folder"])
         assert all(t["report"]["droppedFrames"] == 0 for t in again["tracks"])
@@ -168,6 +204,8 @@ def smoke():
         time.sleep(0.5)
         call("recall", True, id=key, track=1, seconds=1)
         tone(call("inspect", **ref, seconds=1), 910)
+        assert "sharing is off" in call("phase_preview", True, choice=1, **args)
+        assert not call("calibrate", **args)["calibration"]["stable"]
         assert call("status", id=key)["phase"] == "live"
         print("Revocation and measurement-only inspection passed.")
     finally:
@@ -209,7 +247,7 @@ if __name__ == "__main__":
             Path("scripts/Tone.swift")
             .read_text()
             .replace("0.001 *", "0.0005 *")
-            .replace("Interval: 30", "Interval: 80")
+            .replace("IntervalSinceNow: 30", "IntervalSinceNow: 80")
         )
         sp.run(
             [

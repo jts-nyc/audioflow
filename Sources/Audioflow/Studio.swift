@@ -24,6 +24,7 @@ final class Studio: ObservableObject {
   @Published var installing = false
   @Published var liveText = ""
   @Published var processing = false
+  let lab = TimingLab()
   let preview: Bool
   private var timer: Timer?
   private var polls = 0

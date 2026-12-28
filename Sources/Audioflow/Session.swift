@@ -46,6 +46,13 @@ struct Job: Codable {
   var workerBirth: UInt64?
   var bufferBytes: Int?
   var peaks: [Float]?
+  var captureClocks: [TrackClock]?
+  var timingNotice: String?
+  var splitOutput: Bool?
+  var isSplit: Bool { desktop?.route?.split ?? splitOutput ?? false }
+  var sharedAppClock: Bool?
+  var routeTiming: RouteTiming?
+  var rejectedSwitch: UUID?
   var began: Date?
   var tracks = [Track]()
   var error: String?
@@ -109,7 +116,8 @@ struct Job: Codable {
 
   static func launch(
     pids: [Int32], mic: Bool, seconds: Int, buffer: Int, routing: Bool, device: String?,
-    channels: [Int], desktop: DesktopPlan? = nil, inputUID: String? = nil, audition: Pipe? = nil
+    channels: [Int], desktop: DesktopPlan? = nil, inputUID: String? = nil, audition: Pipe? = nil,
+    split: Bool = false
   ) throws -> Job {
     guard !(mic && device != nil), channels.isEmpty || mic || device != nil else {
       throw Failure("Choose either --mic or --input NAME when selecting channels.")
@@ -129,6 +137,10 @@ struct Job: Codable {
       else { throw Failure("Choose one app or one input with one or two channels.") }
       job.listening = true
     }
+    guard !split || (routing && pids.count > 1) else {
+      throw Failure("Select at least two app outputs for a split route.")
+    }
+    if split { job.splitOutput = true }
     job.desktop = desktop
     guard let executable = Bundle.main.executableURL,
       Bundle.main.object(forInfoDictionaryKey: "NSAudioCaptureUsageDescription") != nil
@@ -171,7 +183,7 @@ struct Job: Codable {
   func request(_ verb: String, targets: [Target] = []) throws -> Job {
     guard phase == .live || phase == .starting else { throw Failure("Session is not active.") }
     if verb == "switch" {
-      guard routing, desktop?.route?.split != true, !self.targets.isEmpty, phase == .live,
+      guard routing, !isSplit, !self.targets.isEmpty, phase == .live,
         !targets.isEmpty
       else {
         throw Failure("Expected an active route.")
@@ -186,9 +198,11 @@ struct Job: Codable {
     try JSONEncoder().encode(targets).write(
       to: folder.appendingPathComponent(verb), options: .atomic)
     let result = try wait {
-      !$0.active || (verb == "switch" && $0.targets == targets)
+      !$0.active
+        || (verb == "switch" && ($0.targets == targets || $0.rejectedSwitch != rejectedSwitch))
         || (verb == "save" && $0.latestSave != latestSave)
     }
+    if verb == "switch", result.rejectedSwitch != rejectedSwitch { throw IncompatibleRouteChange() }
     if verb == "save" {
       guard let saved = result.latestSave, saved != latestSave else {
         throw Failure("Save not confirmed. Check status for latestSave.")
@@ -203,6 +217,8 @@ private final class Indicator: NSObject {
   let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
   var action: String?
   let meter = NSMenuItem()
+  private var displayedTargets = [Target]()
+  private var names = ""
   init(_ job: Job) {
     super.init()
     let menu = NSMenu()
@@ -259,14 +275,19 @@ private final class Indicator: NSObject {
       : job.listening == true
         ? "Listen"
         : (job.desktop?.locale != nil ? "Notes" : job.bufferSeconds > 0 ? "Buffer" : "Rec")
-    var names = job.targets.map { target in
-      NSRunningApplication(processIdentifier: target.pid)?.localizedName ?? "Process \(target.pid)"
+    if displayedTargets != job.targets || names.isEmpty {
+      displayedTargets = job.targets
+      var labels = job.targets.map { target in
+        NSRunningApplication(processIdentifier: target.pid)?.localizedName
+          ?? "Process \(target.pid)"
+      }
+      if let input = job.input { labels.append(job.desktop?.labels.last ?? input.name) }
+      names = labels.joined(separator: ", ")
+      item.button?.toolTip = names
     }
-    if let input = job.input { names.append(job.desktop?.labels.last ?? input.name) }
     item.button?.title = String(format: "● %@ %02d:%02d", label, elapsed / 60, elapsed % 60)
-    item.button?.toolTip = names.joined(separator: ", ")
     let level = peak > 0 ? String(format: "%.1f dBFS", 20 * log10(peak)) : "Silent"
-    meter.title = names.joined(separator: ", ") + (job.routing ? "" : " • \(level)")
+    meter.title = names + (job.routing ? "" : " • \(level)")
   }
 }
 
@@ -285,7 +306,16 @@ final class Worker {
   private var lastCheck = -1
   private var peaks: [Float] = []
 
-  init(_ job: Job) { self.job = job }
+  private let requests: [String: String]
+
+  init(_ job: Job) {
+    self.job = job
+    let folder = job.folder
+    requests = Dictionary(
+      uniqueKeysWithValues: ["stop", "preview-request", "save", "switch"].map {
+        ($0, folder.appendingPathComponent($0).path)
+      })
+  }
 
   func run() throws {
     guard job.phase == .starting, job.worker == nil else {
@@ -357,7 +387,8 @@ final class Worker {
         taps.append(
           try Tap(
             targets: job.targets, publish: true, id: job.id.uuidString, plan: job.desktop?.route,
-            hardware: job.input))
+            hardware: job.input, split: job.isSplit))
+        job.routeTiming = try RouteTiming(tap: taps[0])
       } else {
         if let save = job.desktop?.save, job.bufferSeconds == 0 {
           job.destination = try save.reserve(id: job.id)
@@ -368,9 +399,16 @@ final class Worker {
           live = LiveSpeech(folder: job.mediaFolder, takeID: job.id)
         }
         for target in job.targets {
-          let tap = try Tap(targets: [target], publish: false, id: job.id.uuidString)
+          let tap = try Tap(
+            targets: [target], publish: false, id: job.id.uuidString,
+            followOutputClock: job.desktop?.locale == nil && job.listening != true)
           taps.append(tap)
           try add(tap.device, file: "app-\(target.pid).wav")
+        }
+        if let first = taps.first?.sourceDevice {
+          job.sharedAppClock = taps.allSatisfy { $0.sourceDevice == first }
+        } else if !taps.isEmpty {
+          job.sharedAppClock = false
         }
         if let input = job.input {
           try add(input.pinnedDevice(), file: "input.wav", selection: input.channels)
@@ -394,6 +432,7 @@ final class Worker {
         $0.sessionStart = start
         try $0.start()
       }
+      if job.routing { job.checkClocks() }
       job.phase = .live
       try job.store()
       let timer = Timer(timeInterval: 0.05, repeats: true) { [self] _ in
@@ -435,7 +474,7 @@ final class Worker {
 
   private func requested(_ action: String) -> Bool {
     indicator?.action == action
-      || FileManager.default.fileExists(atPath: job.folder.appendingPathComponent(action).path)
+      || requests[action].map { access($0, F_OK) == 0 } == true
   }
 
   private func tick() throws {
@@ -476,22 +515,55 @@ final class Worker {
       let url = job.folder.appendingPathComponent("switch")
       let next = try JSONDecoder().decode([Target].self, from: Data(contentsOf: url))
       try FileManager.default.removeItem(at: url)
-      try taps[0].change(to: next)
-      job.targets = next
+      do {
+        try taps[0].change(to: next)
+        job.targets = next
+        job.warning = nil
+      } catch let error as IncompatibleRouteChange {
+        // The preflight failed before setDescription. Keep the old route live.
+        job.rejectedSwitch = UUID()
+        job.warning = error.localizedDescription
+      }
       try job.store()
     }
     if lastCheck != elapsed {
       lastCheck = elapsed
       indicator?.update(job, elapsed: elapsed, peak: peaks.max() ?? 0)
-      if job.desktop != nil && !peaks.isEmpty && job.peaks != peaks {
-        job.peaks = peaks
-        try job.store()
+      if !inputs.isEmpty {
+        let updateMeter = job.desktop != nil && job.peaks != peaks
+        if updateMeter { job.peaks = peaks }
+        let previous = job.timingNotice
+        job.captureClocks = inputs.map(\.timing)
+        job.checkClocks()
+        // Check every second. Flush faults immediately and avoid continuous
+        // metadata writes to disk on unchanged, memory-only CLI buffers.
+        if updateMeter || previous != job.timingNotice || elapsed <= 1 || elapsed % 5 == 0 {
+          try job.store()
+        }
       }
       peaks = Array(repeating: 0, count: inputs.count)
-      do { try job.targets.forEach { try $0.verify() } } catch {
+      do {
+        try job.targets.forEach { try $0.verify() }
+        try taps.forEach { try $0.checkSourceClock() }
+      } catch {
         job.warning = error.localizedDescription
         try finish()
         return
+      }
+      if job.routing, let original = job.routeTiming {
+        guard var format = try? RouteTiming(tap: taps[0]) else {
+          job.warning = "Virtual input is unavailable."
+          try finish()
+          return
+        }
+        format.changed =
+          original.changed || format.sampleRate != original.sampleRate
+          || format.bufferFrames != original.bufferFrames
+        if format != original {
+          job.routeTiming = format
+          job.checkClocks()
+          try job.store()
+        }
       }
       if job.routing, let hardware = job.input, (try? hardware.pinnedDevice()) == nil {
         job.warning = "The selected input disconnected."
@@ -523,7 +595,16 @@ final class Worker {
       return
     }
     try? FileManager.default.removeItem(at: url)
-    let snapshots = Result { try request.select(inputs, origin: start) }
+    let snapshots = Result {
+      var result = try request.select(inputs, origin: start)
+      if request.mix, job.sharedAppClock == true {
+        let clocks = result.prefix(job.targets.count).compactMap { $0.archive?.clock }
+        if clocks.count == job.targets.count, let offsets = TrackClock.sharedOffsets(clocks) {
+          for i in offsets.indices { result[i].offset = offsets[i] }
+        }
+      }
+      return result
+    }
     DispatchQueue.global(qos: .utility).async(group: pending) { [job, serving] in
       defer { serving.signal() }
       let result = Result { try request.render(snapshots.get()) }
@@ -555,6 +636,8 @@ final class Worker {
       var result = saved
       do {
         result.tracks = try captures.map { try $0.write(to: saved.mediaFolder) }
+        result.captureClocks = nil
+        result.checkClocks()
         result.phase = .finished
       } catch {
         result.phase = .failed
@@ -586,6 +669,7 @@ final class Worker {
       }
       job.warning = details
     }
+    job.checkClocks()
     job.phase = job.bufferSeconds > 0 ? .discarded : .finished
     try job.store()
   }
@@ -605,6 +689,7 @@ final class Worker {
         if let warning = input.finishWarning { problems.append(warning) }
       } catch { problems.append(error.localizedDescription) }
     }
+    job.captureClocks = job.tracks.isEmpty ? inputs.map(\.timing) : nil
     if job.ownsDestination {
       do { if let warning = try live?.finish() { job.warning = warning } } catch {
         problems.append(error.localizedDescription)

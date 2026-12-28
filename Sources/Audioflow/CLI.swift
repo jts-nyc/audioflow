@@ -6,10 +6,11 @@ enum CLI {
       audioflow gui
       audioflow doctor | devices | sources | active
       audioflow start --seconds N [--pid PID ...] [--mic | --input NAME] [--channel N ...] [--buffer N]
-      audioflow route --seconds N --pid PID [--pid PID ...]
+      audioflow route --seconds N --pid PID [--pid PID ...] [--split]
       audioflow switch ID --pid PID [--pid PID ...]
       audioflow status ID | stop ID | save ID
-      audioflow check FILE
+      audioflow check FILE | sync ID
+      \(TimingCLI.usage)
       audioflow install-model LOCALE
       audioflow transcribe FILE [--locale en-US]
       audioflow meeting ID [--locale en-US]
@@ -31,7 +32,7 @@ enum CLI {
       guard result[key] == nil || ["pid", "channel"].contains(key) else {
         throw Failure("Repeated option \(flag).")
       }
-      if key == "mic" {
+      if key == "mic" || key == "split" {
         result[key] = true
         continue
       }
@@ -55,6 +56,7 @@ enum CLI {
   static func run(_ args: [String]) async throws -> Any {
     let verb = args.first ?? ""
     let rest = Array(args.dropFirst())
+    if TimingCLI.verbs.contains(verb) { return try TimingCLI.run(verb, args: rest) }
     if verb == "check", rest.count == 1 {
       return try json(Report.analyze(URL(fileURLWithPath: rest[0])))
     }

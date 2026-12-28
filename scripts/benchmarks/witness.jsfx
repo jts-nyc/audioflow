@@ -1,0 +1,52 @@
+desc:Audioflow timing witness
+options:gmem=AudioflowWitness
+in_pin:Pair 1 L
+in_pin:Pair 1 R
+in_pin:Pair 2 L
+in_pin:Pair 2 R
+in_pin:Pair 3 L
+in_pin:Pair 3 R
+in_pin:Pair 4 L
+in_pin:Pair 4 R
+out_pin:none
+
+@init
+ext_noinit = 1;
+
+@block
+q = gmem[1];
+q < 6000 ? (
+  b = 128 + q * 6;
+  gmem[b] = gmem[0];
+  gmem[b+1] = time_precise();
+  gmem[b+2] = samplesblock;
+  gmem[b+3] = play_position;
+  gmem[b+4] = play_state;
+  gmem[b+5] = srate;
+  gmem[1] = q + 1;
+);
+
+@sample
+// One lane per stereo source for the longer stress test. Capture every
+// channel of a regular run. The allocated memory limit is checked in Lua.
+count = gmem[2];
+w = 40000 + gmem[0] * count;
+w + count < 8388608 ? (
+  gmem[w] = spl0;
+  count == 4 ? (
+    gmem[w+1] = spl2;
+    gmem[w+2] = spl4;
+    gmem[w+3] = spl6;
+  ) : (
+    gmem[w+1] = spl1;
+    count == 8 ? (
+      gmem[w+2] = spl2;
+      gmem[w+3] = spl3;
+      gmem[w+4] = spl4;
+      gmem[w+5] = spl5;
+      gmem[w+6] = spl6;
+      gmem[w+7] = spl7;
+    );
+  );
+  gmem[0] += 1;
+) : gmem[3] = 1;

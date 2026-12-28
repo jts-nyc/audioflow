@@ -7,6 +7,9 @@
 struct AFRing {
   uint32_t channels, capacity, sourceChannels, indices[32];
   _Atomic uint64_t head, tail, dropped, origin;
+  uint32_t stampCapacity;
+  AFStamp *stamps;
+  _Atomic uint64_t stampHead, stampTail, lostStamps;
   float data[];
 };
 
@@ -18,6 +21,14 @@ AFRing *af_create(uint32_t channels, uint32_t capacity) {
   if (r) {
     r->channels = channels;
     r->capacity = capacity;
+    // Independent SPSC queue. Even if a driver emits tiny blocks, missing
+    // timing records must never block the producer or cause lost audio.
+    r->stampCapacity = 64 + capacity / 16;
+    r->stamps = calloc(r->stampCapacity, sizeof(AFStamp));
+    if (!r->stamps) {
+      free(r);
+      return NULL;
+    }
   }
   return r;
 }
@@ -25,7 +36,47 @@ void af_select(AFRing *r, uint32_t sourceChannels, const uint32_t *indices) {
   r->sourceChannels = sourceChannels;
   memcpy(r->indices, indices, r->channels * sizeof(uint32_t));
 }
-void af_destroy(AFRing *r) { free(r); }
+void af_destroy(AFRing *r) {
+  if (r)
+    free(r->stamps);
+  free(r);
+}
+uint64_t af_lost_stamps(AFRing *r) { return atomic_load(&r->lostStamps); }
+
+static void stamp(AFRing *r, uint64_t frame, uint32_t frames,
+                  const AudioTimeStamp *time) {
+  if (!frames)
+    return;
+  uint64_t head = atomic_load_explicit(&r->stampHead, memory_order_relaxed);
+  if (head - atomic_load_explicit(&r->stampTail, memory_order_acquire) >=
+      r->stampCapacity) {
+    atomic_fetch_add_explicit(&r->lostStamps, 1, memory_order_relaxed);
+    return;
+  }
+  uint32_t flags = time ? time->mFlags : 0;
+  uint64_t host = (flags & kAudioTimeStampHostTimeValid) ? time->mHostTime : 0;
+  double sample =
+      (flags & kAudioTimeStampSampleTimeValid) ? time->mSampleTime : 0;
+  r->stamps[head % r->stampCapacity] =
+      (AFStamp){frame, host, sample, frames, flags};
+  atomic_store_explicit(&r->stampHead, head + 1, memory_order_release);
+}
+
+uint32_t af_read_stamps(AFRing *r, AFStamp *dst, uint32_t count) {
+  uint64_t tail = atomic_load_explicit(&r->stampTail, memory_order_relaxed);
+  uint64_t head = atomic_load_explicit(&r->stampHead, memory_order_acquire);
+  uint64_t pcm = atomic_load(&r->tail);
+  uint32_t n = 0;
+  while (tail < head && n < count) {
+    const AFStamp *v = &r->stamps[tail % r->stampCapacity];
+    if (v->frame >= pcm)
+      break;
+    dst[n++] = *v;
+    tail++;
+  }
+  atomic_store_explicit(&r->stampTail, tail, memory_order_release);
+  return n;
+}
 uint64_t af_drops(AFRing *r) { return atomic_load(&r->dropped); }
 uint64_t af_origin(AFRing *r) { return atomic_load(&r->origin); }
 
@@ -53,8 +104,9 @@ OSStatus af_input(AudioDeviceID device, const AudioTimeStamp *now,
     goto drop;
   if (channels != (r->sourceChannels ? r->sourceChannels : r->channels))
     goto drop;
-  if (!head && n && time)
+  if (!head && n && time && (time->mFlags & kAudioTimeStampHostTimeValid))
     atomic_store(&r->origin, time->mHostTime);
+  stamp(r, head, n, time);
   // Common interleaved case. Copy directly, with at most one wrap.
   if (!r->sourceChannels && input->mNumberBuffers == 1) {
     uint32_t offset = head % r->capacity;
@@ -62,7 +114,8 @@ OSStatus af_input(AudioDeviceID device, const AudioTimeStamp *now,
     size_t stride = channels * sizeof(float);
     memcpy(r->data + offset * channels, b->mData, first * stride);
     if (first < n)
-      memcpy(r->data, (const char *)b->mData + first * stride, (n - first) * stride);
+      memcpy(r->data, (const char *)b->mData + first * stride,
+             (n - first) * stride);
     atomic_store(&r->head, head + n);
     return noErr;
   }

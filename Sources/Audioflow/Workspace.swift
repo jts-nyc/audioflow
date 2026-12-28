@@ -3,7 +3,7 @@ import Foundation
 import Ring
 
 enum Workspace: String, Codable, CaseIterable, Identifiable {
-  case route, buffer, meeting, record, library, settings
+  case route, buffer, meeting, record, library, timing, settings
   var id: String { rawValue }
   var title: String {
     switch self {
@@ -12,6 +12,7 @@ enum Workspace: String, Codable, CaseIterable, Identifiable {
     case .meeting: "Meeting Notes"
     case .record: "Recorder"
     case .library: "Library"
+    case .timing: "Timing & Phase"
     case .settings: "Settings"
     }
   }
@@ -22,6 +23,7 @@ enum Workspace: String, Codable, CaseIterable, Identifiable {
     case .meeting: "text.bubble"
     case .record: "record.circle"
     case .library: "folder"
+    case .timing: "waveform.path.ecg"
     case .settings: "gearshape"
     }
   }

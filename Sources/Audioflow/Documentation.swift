@@ -9,7 +9,7 @@
     app.setActivationPolicy(.accessory)
     app.finishLaunching()
     try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-    for page in [Workspace.route, .meeting, .buffer, .settings, .record, .library] {
+    for page in [Workspace.route, .meeting, .buffer, .settings, .record, .library, .timing] {
       let studio = Studio(preview: true)
       studio.page = page
       studio.now = Date(timeIntervalSince1970: 1_779_899_400)
@@ -68,6 +68,26 @@
             encoding: .utf8)
         studio.jobs = [demo]
         studio.selectedTake = demo.id
+      }
+      if page == .timing {
+        let files = ["Snare top.wav", "Snare bottom.wav"].map {
+          LabFile(url: output.appendingPathComponent($0), channels: 1)
+        }
+        studio.lab.files = files
+        studio.lab.setup.a = LabInput(url: files[0].url)
+        studio.lab.setup.b = LabInput(url: files[1].url)
+        var x = [Float](repeating: 0, count: 48000 * 3)
+        var seed: UInt32 = 12
+        for hit in 1...8 {
+          for i in 0..<2200 {
+            seed = 1_664_525 &* seed &+ 1_013_904_223
+            let noise = Double(Int32(bitPattern: seed)) / 2147483648.0
+            x[hit * 16000 + i] = Float(
+              (noise * 0.5 + 0.22 * sin(Double(i) * 0.05)) * exp(-Double(i) / 460))
+          }
+        }
+        let y = [Float](repeating: 0, count: 11) + x.dropLast(11).map { -0.85 * $0 }
+        studio.lab.result = try Soundcheck(Signal(x, rate: 48000), Signal(y, rate: 48000))
       }
       let root = DesktopRoot(studio: studio)
         .clipShape(RoundedRectangle(cornerRadius: 14))

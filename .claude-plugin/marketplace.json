@@ -5,6 +5,6 @@
   "plugins": [{
     "name": "audioflow",
     "source": "./plugins/audioflow",
-    "description": "Capture, route and transcribe audio locally on macOS."
+    "description": "Route and record Mac audio, check timing and phase, and transcribe locally."
   }]
 }

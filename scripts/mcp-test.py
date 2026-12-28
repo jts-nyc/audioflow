@@ -41,10 +41,20 @@ responses = {r["id"]: r["result"] for r in map(json.loads, output.splitlines())}
 assert len(responses) == len(lines) - 1
 assert responses[0]["serverInfo"]["name"] == "audioflow"
 tools = responses[2]["tools"]
-assert len(tools) == len(set(t["name"] for t in tools)) == 17
+assert len(tools) == len(set(t["name"] for t in tools)) == 21
 assert {t["name"] for t in tools} >= {
     "audioflow_" + name
-    for name in ["listen", "recall", "isolate", "compare", "inspect"]
+    for name in [
+        "listen",
+        "recall",
+        "isolate",
+        "compare",
+        "inspect",
+        "sync",
+        "phase",
+        "phase_preview",
+        "calibrate",
+    ]
 }
 doctor = json.loads(responses[3]["content"][0]["text"])
 assert isinstance(doctor["agentAudioExcerpts"], bool)
@@ -55,4 +65,4 @@ assert doctor["bundled"], (
 assert responses[4]["isError"] and responses[5]["isError"]
 for i in [6, 7, 8]:
     assert isinstance(json.loads(responses[i]["content"][0]["text"]), list)
-print("MCP initialization, 17 tools, read-only calls and invalid input checks passed.")
+print("MCP initialization, 21 tools, read-only calls and invalid input checks passed.")

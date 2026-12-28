@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "audioflow",
-  "version": "0.3.0",
-  "description": "Capture, route and transcribe audio locally on macOS.",
+  "version": "0.4.0",
+  "description": "Route and record Mac audio, check timing and phase, and transcribe locally.",
   "author": {"name": "jts-nyc"},
   "repository": "https://github.com/jts-nyc/audioflow",
   "license": "MIT",
@@ -12,7 +12,7 @@
       "interface": {
         "displayName": "Audioflow",
         "shortDescription": "Local audio tools for Mac",
-        "longDescription": "Record selected sources, recall an earlier moment, inspect signal quality and compare loudness-matched excerpts. Publish a virtual input or transcribe meetings on your Mac. Audio clips require explicit opt-in and a compatible client. Requires the Audioflow Mac app.",
+        "longDescription": "Record selected sources, recall an earlier moment, inspect signal quality and compare loudness-matched excerpts. Check phase, align tracks, publish an input or transcribe meetings locally. Audio clips require explicit opt-in and a compatible client. Requires the Audioflow Mac app.",
         "category": "Creativity",
         "logo": "./assets/audioflow.svg",
         "composerIcon": "./assets/audioflow.svg",

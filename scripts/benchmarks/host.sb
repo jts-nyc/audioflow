@@ -1,0 +1,7 @@
+(version 1)
+(allow default)
+(deny device-microphone)
+(deny network-outbound (remote ip))
+(deny file-write* (subpath (param "HOME")))
+(deny mach-lookup (global-name-regex #"^com\.apple\.midiserver"))
+(allow file-write* (subpath (param "BENCH")))

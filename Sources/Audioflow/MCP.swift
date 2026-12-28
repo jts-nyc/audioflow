@@ -99,7 +99,8 @@ struct MCP {
         message["method"] as? String == "tools/call",
         let id = message["id"], let params = message["params"] as? JSON,
         let name = params["name"] as? String,
-        Listening.tools.contains(where: { $0["name"] as? String == name })
+        name == "audioflow_sync"
+          || Listening.tools.contains(where: { $0["name"] as? String == name })
       {
         let acquired = lane.withLock { busy -> Bool in
           if busy { return false }

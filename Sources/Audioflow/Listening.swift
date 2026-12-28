@@ -50,11 +50,48 @@ enum Listening {
       "name": "audioflow_" + name, "description": description,
       "inputSchema": object(fields, required),
       "annotations": [
-        "readOnlyHint": name == "inspect", "openWorldHint": false, "destructiveHint": false,
+        "readOnlyHint": ["inspect", "calibrate", "phase"].contains(name), "openWorldHint": false,
+        "destructiveHint": false,
       ],
     ]
   }
+  static let pairArguments: JSON = [
+    "id": id, "referenceTrack": track, "referenceChannel": channel, "targetTrack": track,
+    "targetChannel": channel,
+    "seconds": seconds,
+    "start": [
+      "type": "number", "minimum": 0, "maximum": 7200,
+      "description": "Seconds from the start of common recorded audio.",
+    ] as JSON,
+    "rangeMS": ["type": "number", "minimum": 0.2, "maximum": 500] as JSON,
+  ]
+  static let pairRequired = [
+    "id", "referenceTrack", "referenceChannel", "targetTrack", "targetChannel", "seconds",
+  ]
+  static let phaseArguments: JSON = pairArguments.merging([
+    "mode": ["type": "string", "enum": SoundcheckMode.allCases.map(\.rawValue)] as JSON,
+    "preserveTarget": [
+      "type": "boolean",
+      "description": "Set true for room mics, overheads and any intentional stereo relationship.",
+    ] as JSON,
+    "rangeMS": ["type": "number", "minimum": 0.2, "maximum": 50] as JSON,
+  ]) { _, new in new }
   static let tools: [JSON] = [
+    tool(
+      "calibrate",
+      "Measure a known dry signal against its recorded return in one finished WAV take. Positive lag means the target is late. Metadata only.",
+      pairArguments, pairRequired),
+    tool(
+      "phase",
+      "Check repeated hits or related signals in one finished take. Returns polarity, timing choices, confidence and ambiguities without audio. Mark ambient or stereo targets preserveTarget.",
+      phaseArguments, pairRequired),
+    tool(
+      "phase_preview",
+      "On explicit request, share a short A/B of the original and an audition choice from audioflow_phase. Repeat the same parameters. Mono sum by default, stereo splits reference left and target right.",
+      phaseArguments.merging([
+        "choice": ["type": "integer", "minimum": 1, "maximum": 3] as JSON,
+        "stereo": ["type": "boolean"] as JSON,
+      ]) { old, _ in old }, pairRequired + ["choice"]),
     tool(
       "listen",
       "Share a new 1–15 second audio clip with the agent. Choose one app PID, mic:true, or one named input. Only on explicit request. No saved take.",
@@ -108,7 +145,12 @@ enum Listening {
           good = true
         }
       case "boolean": good = Option.mic.valid(value)
-      case "string": good = key == "id" ? Option.id.valid(value) : Option.input.valid(value)
+      case "string":
+        if let values = rule["enum"] as? [String], let text = value as? String {
+          good = values.contains(text)
+        } else {
+          good = key == "id" ? Option.id.valid(value) : Option.input.valid(value)
+        }
       case "array": good = Option.channels.valid(value) && (value as? [Any] ?? []).count <= 2
       case "number", "integer":
         if let n = value as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() {
@@ -135,6 +177,9 @@ enum Listening {
   static func call(_ tool: JSON, args: JSON) throws -> JSON {
     try validate(args, schema: tool["inputSchema"] as! JSON)
     let name = tool["name"] as! String
+    if ["audioflow_calibrate", "audioflow_phase", "audioflow_phase_preview"].contains(name) {
+      return try TimingTools.call(name, args)
+    }
     let length = (args["seconds"] as! NSNumber).doubleValue
     let measurementsOnly = name == "audioflow_inspect"
     if !measurementsOnly { try authorize(enabled) }
@@ -215,7 +260,9 @@ enum Listening {
     return try ExcerptPipe.decode(data)
   }
 
-  static func response(_ clips: [Clip], metadata: JSON, measurementsOnly: Bool = false) throws
+  static func response(
+    _ clips: [Clip], metadata: JSON, measurementsOnly: Bool = false, allowNull: Bool = false
+  ) throws
     -> JSON
   {
     var text = metadata
@@ -224,7 +271,7 @@ enum Listening {
       measurementsOnly ? [] : try clips.map { try $0.converted(to: min(48000, $0.rate)) }
     var gains = Array(repeating: 1.0, count: clips.count)
     if clips.count == 2 {
-      let match = try Analysis.match(reports[0], reports[1])
+      let match = try Analysis.match(reports[0], reports[1], allowNull: allowNull)
       gains = match.gains
       text["matchMethod"] = match.method
     }

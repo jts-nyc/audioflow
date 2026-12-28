@@ -13,7 +13,11 @@ Restart the client or start a new session. Try “List the apps playing audio”
 
 ## Listening
 
-Use the [listening guide](listening.md) for the five sound tools, clip permissions and examples. The client must support MCP audio content and pass it to an audio-capable model. Audioflow does not assume the host can do this just because the model accepts audio. Restart older MCP clients after updating the Mac app.
+Use the [listening guide](listening.md) for clip tools, clip permissions and examples. The client must support MCP audio content and pass it to an audio-capable model. Audioflow does not assume the host can do this just because the model accepts audio. Restart older MCP clients after updating the Mac app.
+
+## Timing
+
+The [timing tool reference](commands.md#agent-calls) covers calibration, phase checks and synchronized copies. A useful request is “In this shared soundcheck, compare channels 3 and 4 of the interface track. Give me the polarity and delay choices without sending audio.” Follow up with “Send the mono A/B for option two” only if clip sharing is appropriate.
 
 ## Desktop privacy
 

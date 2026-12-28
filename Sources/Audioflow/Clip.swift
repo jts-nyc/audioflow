@@ -41,14 +41,7 @@ struct Clip {
   static func read(track: Track, folder: URL, start: Double, seconds: Double, channel: Int?) throws
     -> Clip
   {
-    let url = folder.appendingPathComponent(track.file)
-    guard track.file == url.lastPathComponent, ["wav", "m4a"].contains(url.pathExtension),
-      url.resolvingSymlinksInPath().deletingLastPathComponent().standardizedFileURL.path
-        == folder.resolvingSymlinksInPath().standardizedFileURL.path,
-      (try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])).isRegularFile
-        == true,
-      (try url.resourceValues(forKeys: [.isSymbolicLinkKey])).isSymbolicLink != true
-    else { throw Failure("Expected an original Audioflow track in the session folder.") }
+    let url = try track.original(in: folder)
     let file = try AVAudioFile(forReading: url)
     let format = file.processingFormat
     let rate = format.sampleRate
@@ -204,5 +197,19 @@ extension Snapshot {
     return try Clip(
       rate: Int(rate), channels: indices.count, start: offset + Double(first) / rate,
       drops: dropped, samples: result)
+  }
+}
+
+extension Track {
+  func original(in folder: URL) throws -> URL {
+    let url = folder.appendingPathComponent(file)
+    guard file == url.lastPathComponent, ["wav", "m4a"].contains(url.pathExtension),
+      url.resolvingSymlinksInPath().deletingLastPathComponent().standardizedFileURL.path
+        == folder.resolvingSymlinksInPath().standardizedFileURL.path,
+      (try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])).isRegularFile
+        == true,
+      (try url.resourceValues(forKeys: [.isSymbolicLinkKey])).isSymbolicLink != true
+    else { throw Failure("Expected an original Audioflow track in the session folder.") }
+    return url
   }
 }

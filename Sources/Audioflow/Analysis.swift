@@ -194,8 +194,15 @@ struct Analysis {
     try match(Analysis(a), Analysis(b))
   }
 
-  static func match(_ x: Analysis, _ y: Analysis) throws -> (gains: [Double], method: String) {
-    guard x.rms > 1e-7, y.rms > 1e-7 else { throw Failure("Cannot level-match silent audio.") }
+  static func match(_ x: Analysis, _ y: Analysis, allowNull: Bool = false) throws -> (
+    gains: [Double], method: String
+  ) {
+    guard x.rms > 1e-7, y.rms > 1e-7 else {
+      guard allowNull else { throw Failure("Cannot level-match silent audio.") }
+      // A null cannot be level-matched without muting the audible side.
+      let gain = min(1, 0.98 / max(x.peak, y.peak, 1e-7))
+      return ([gain, gain], "Common gain • one side cancels")
+    }
     let useLU = x.lufs != nil && y.lufs != nil
     let levels = useLU ? [x.lufs!, y.lufs!] : [db(x.rms), db(y.rms)]
     let gains = levels.map { pow(10.0, (min(levels[0], levels[1]) - $0) / 20) }

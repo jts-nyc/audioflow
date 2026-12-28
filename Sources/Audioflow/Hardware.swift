@@ -96,17 +96,64 @@ struct Target: Codable, Equatable {
   }
 }
 
+struct IncompatibleRouteChange: LocalizedError {
+  var errorDescription: String? {
+    "The new apps use a different output. The existing route is still active. Restart it to follow the new output."
+  }
+}
+
 final class Tap {
   static let routeName = "Audioflow Input"
   static let routeUID = "io.github.jts-nyc.Audioflow.Input"
   private let system = AudioHardwareSystem.shared
   private var taps = [AudioHardwareTap]()
+  private(set) var sourceDevice: AudioDeviceID?
+  private var sourceProcesses = [AudioObjectID]()
+
+  // Ask for *outputs* only. The unscoped list may also contain microphones.
+  private static func outputs(_ client: AudioObjectID) throws -> [AudioDeviceID] {
+    var address = AudioObjectPropertyAddress(
+      mSelector: kAudioProcessPropertyDevices,
+      mScope: kAudioObjectPropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
+    var size: UInt32 = 0
+    try checkHAL(
+      AudioObjectGetPropertyDataSize(client, &address, 0, nil, &size), "Find app outputs")
+    guard size > 0 else { return [] }
+    var result = [AudioDeviceID](
+      repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.stride)
+    try checkHAL(
+      AudioObjectGetPropertyData(client, &address, 0, nil, &size, &result), "Read app outputs")
+    return Array(result.prefix(Int(size) / MemoryLayout<AudioDeviceID>.stride))
+  }
+
+  private static func stereoOutput(_ client: AudioObjectID) throws -> AudioHardwareDevice? {
+    let ids = try outputs(client)
+    guard ids.count == 1 else { return nil }
+    let hardware = AudioHardwareDevice(id: ids[0])
+    let streams = try hardware.streams.filter { try $0.direction == .output }
+    guard try hardware.isAlive, streams.count == 1,
+      try streams[0].virtualFormat.mChannelsPerFrame == 2
+    else { return nil }
+    return hardware
+  }
+
+  func checkSourceClock() throws {
+    guard let sourceDevice else { return }
+    for sourceProcess in sourceProcesses {
+      let ids = try Self.outputs(sourceProcess)
+      if !ids.isEmpty && ids != [sourceDevice] {
+        throw Failure(
+          "An app changed its output. The session stopped to protect track timing. Start again on the new output."
+        )
+      }
+    }
+  }
   private var aggregate: AudioHardwareAggregateDevice?
   var device: AudioHardwareDevice { aggregate! }
 
   init(
     targets: [Target], publish: Bool, id: String, plan: RoutePlan? = nil,
-    hardware: InputSpec? = nil
+    hardware: InputSpec? = nil, followOutputClock: Bool = false, split: Bool = false
   ) throws {
     guard !targets.isEmpty || hardware != nil else { throw Failure("Choose at least one source.") }
     let ids = try targets.map { try $0.verify() }
@@ -118,9 +165,26 @@ final class Tap {
       throw Failure("\(name) is already in use. Stop it or choose a different name.")
     }
     do {
-      let groups = plan?.split == true ? ids.map { [$0] } : (ids.isEmpty ? [] : [ids])
+      let groups = (plan?.split ?? split) ? ids.map { [$0] } : (ids.isEmpty ? [] : [ids])
+      var pinnedUID: String?
+      if publish || followOutputClock, hardware == nil, let first = ids.first,
+        let output = try? Self.stereoOutput(first),
+        ids.dropFirst().allSatisfy({ (try? Self.stereoOutput($0)?.id) == output.id }),
+        let uid = try? output.uid
+      {
+        pinnedUID = uid
+        sourceDevice = output.id
+        sourceProcesses = ids
+      }
       for group in groups {
-        let description = CATapDescription(stereoMixdownOfProcesses: group)
+        let description: CATapDescription
+        if let uid = pinnedUID {
+          // A separate one-tap aggregate per app keeps the original stream
+          // format and timing. A shared aggregate can disguise per-tap skew.
+          description = CATapDescription(processes: group, deviceUID: uid, stream: 0)
+        } else {
+          description = CATapDescription(stereoMixdownOfProcesses: group)
+        }
         description.name = name
         description.isPrivate = !publish
         description.muteBehavior = .unmuted
@@ -135,7 +199,9 @@ final class Tap {
         kAudioAggregateDeviceIsPrivateKey: !publish,
         kAudioAggregateDeviceIsStackedKey: false,
         kAudioAggregateDeviceTapListKey: try taps.map { tap -> [String: Any] in
-          [kAudioSubTapUIDKey: try tap.uid, kAudioSubTapDriftCompensationKey: true]
+          // All pinned taps observe the very same hardware stream. An
+          // independent drift corrector on each additional pair can shift it.
+          [kAudioSubTapUIDKey: try tap.uid, kAudioSubTapDriftCompensationKey: pinnedUID == nil]
         },
       ]
       var expected = groups.count * 2
@@ -173,12 +239,16 @@ final class Tap {
       throw Failure("No live tap or selected apps.")
     }
     let ids = try targets.map { try $0.verify() }
+    if let sourceDevice, !ids.allSatisfy({ (try? Self.stereoOutput($0)?.id) == sourceDevice }) {
+      throw IncompatibleRouteChange()
+    }
     let description = try tap.description
     description.processes = ids
     try tap.setDescription(description)
     guard Set(try tap.description.processes) == Set(ids) else {
       throw Failure("Core Audio did not confirm the new sources.")
     }
+    sourceProcesses = ids
   }
 
   func close() throws {

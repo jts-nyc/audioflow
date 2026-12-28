@@ -1,0 +1,15 @@
+run,phase,seconds,frames_per_channel,buffer_frames,relay_delay_frames,mismatched_sample_values,output_callback_discontinuities,median_output_lead_ms
+control1,baseline,55.01307,2425856,512,768,0,0,13.249667
+passive1,baseline,7.02401,309760,512,768,0,0,13.250167
+passive1,arming-0,0.97795,43008,512,768,0,0,13.249917
+passive1,armed-0,4.17401,184320,512,768,0,0,13.255125
+passive1,saved-0,4.19022,184832,512,768,0,0,13.260083
+passive1,disarmed-0,7.04524,310784,512,768,0,0,13.252083
+passive1,arming-1,0.97357,43008,512,768,0,0,13.250104
+passive1,armed-1,4.17988,184320,512,768,0,0,13.261167
+passive1,saved-1,4.19515,184832,512,768,0,0,13.259542
+passive1,disarmed-1,7.0484,310784,512,768,0,0,13.251083
+passive1,arming-2,1.02681,45056,512,768,0,0,13.249021
+passive1,armed-2,4.25259,187904,512,768,0,0,13.259625
+passive1,saved-2,4.14469,182784,512,768,0,0,13.256833
+passive1,disarmed-2,7.00686,308736,512,768,0,0,13.250875

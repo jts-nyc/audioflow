@@ -82,6 +82,10 @@ struct WorkspaceView: View {
 
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
+          if let warning = s.current?.timingNotice {
+            Label(warning, systemImage: "clock.badge.exclamationmark")
+              .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+          }
           if routing {
             RouteEditor(canSwitch: canSwitch)
           } else {

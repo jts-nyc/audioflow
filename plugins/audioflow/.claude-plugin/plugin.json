@@ -1,7 +1,7 @@
 {
   "name":"audioflow",
-  "description":"Capture, route and transcribe audio locally on macOS.",
-  "version":"0.3.0",
+  "description":"Route and record Mac audio, check timing and phase, and transcribe locally.",
+  "version":"0.4.0",
   "author":{"name":"jts-nyc"},
   "license":"MIT"
 }

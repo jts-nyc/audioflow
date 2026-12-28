@@ -7,13 +7,15 @@
   <a href="#install"><b>Install</b></a> &nbsp; · &nbsp;
   <a href="#meeting-notes">Meeting notes</a> &nbsp; · &nbsp;
   <a href="#rolling-buffer">Rolling buffer</a> &nbsp; · &nbsp;
+  <a href="#timing-and-phase">Timing &amp; phase</a> &nbsp; · &nbsp;
+  <a href="#latency">Latency</a> &nbsp; · &nbsp;
   <a href="docs/commands.md">CLI</a> &nbsp; · &nbsp;
   <a href="docs/agents.md">Agent plugins</a>
 </p>
 
 <p align="center">
   <img alt="macOS 15+" src="https://img.shields.io/badge/macOS-15%2B-292a23?style=flat-square">
-  <img alt="Version 0.3.0" src="https://img.shields.io/badge/preview-0.3.0-b5decc?style=flat-square">
+  <img alt="Version 0.4.0" src="https://img.shields.io/badge/preview-0.4.0-b5decc?style=flat-square">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-f37420?style=flat-square"></a>
 </p>
 
@@ -49,8 +51,8 @@ The installer also puts a launcher at `~/.local/bin/audioflow`. It leaves your s
 
 Choose **+** next to **Virtual Devices** and give the input a name. Start playback in a source app, choose **Add source**, then **Start routing**. Pick the new name as the microphone or input in the receiving app.
 
-- **Stereo mix** combines app audio on one pair. Change apps while the receiving app stays connected.
-- **Separate pairs** gives each app its own left and right channels. Use this for multitrack work.
+- **Stereo mix** combines app audio on one pair. Switch apps on the same output while the receiver stays connected.
+- **Separate pairs** gives each app its own left and right channels. Use this for multitrack work. Start the apps on the same stereo output first.
 - **Hardware inputs** occupy separate channels before the app channels. Routing includes every input channel on the selected device, up to eight. To capture just a few, use Recorder, Rolling Buffer or Meeting Notes instead.
 
 A virtual device is available to other Mac apps only while its route is running. Its setup is saved for next time. Keep playback on your normal output and avoid monitoring the same signal twice. App selection follows audio processes. Browsers may combine tabs, and protected audio may be silent.
@@ -87,11 +89,38 @@ The buffer holds uncompressed audio in memory. At 48 kHz, five minutes of stereo
 
 **Library** opens saved files and shows signal warnings. Each workflow remembers its folder and naming preferences. Audioflow adds a number to duplicate names. The default folder is `~/Music/Audioflow`. Session metadata lives in `~/Library/Application Support/Audioflow`.
 
+## Timing and phase
+
+**Put multiple recordings on one timeline.** In Library, open a completed take and choose **Export synchronized WAVs**. Drop the new files at the same position in your DAW. Audioflow keeps the originals, checks for missing or repeated frames and warns when timing is uncertain.
+
+**Check a drum kit or a signal path.** Compare two close mics across multiple hits. Audition polarity and timing choices in mono or in the original stereo context. Keep the overheads and room timing intact. For a hardware insert or a dry and reamped pair, measure the delay with a local test file and export corrected copies.
+
+![Audioflow Timing and Phase showing a generated pair of transients, polarity and a timing choice](docs/images/timing.png)
+
+[Try a soundcheck or calibrate a path](docs/timing.md) · [Read the clock log format](docs/clock-format.md)
+
+## Latency
+
+**For performers, keep the original monitoring path.** Recording a copy leaves that path in place. Monitoring through a new virtual input includes the receiver’s buffering.
+
+We tested on one M1 Max Mac with muted built-in output, REAPER 7.85, 44.1 kHz and 512-frame callbacks. The figures below cover digital signals. Physical monitoring and low-buffer interface tests are open.
+
+| What we measured | Result |
+| --- | --- |
+| Adding four rolling buffers to an active eight-channel route | Largest absolute change in median delivery time **0.0234 ms**. No sample breaks during nine arm, inspect, save, align and stop cycles. |
+| Delivery to REAPER’s first track effect | **11.64–11.68 ms** per-run medians from the scheduled output time of the first sample. A direct Core Audio receiver measured **11.62–11.66 ms**. |
+| Four apps on one stereo output clock | **0 samples of skew** across all four stereo pairs in three REAPER tests. One run started with a silent block. |
+| Recorded placement in REAPER | Three fresh routes landed **474–522 samples early**. A separate calibration per route left **0 samples** of residual offset on all 42 held-back markers. |
+
+One block at this setting lasts 11.61 ms. The 2 ms delivery target remains unmet. Callback jitter also exceeds 0.1 ms in some runs. The passive target of at most 0.1 ms added delay still needs an external measurement. **Recalibrate whenever a route reopens**, even with identical settings.
+
+[Measurements, baselines and limitations](docs/performance.md) · [Per-run data](docs/benchmarks/macos-0.4.json) · [Reproduce the tests](scripts/benchmarks/README.md)
+
 ## Privacy and control
 
 - macOS may ask for system audio recording or microphone permission. A hardware input also requires confirmation inside Audioflow. Sessions stop if the selected device disconnects.
 - The menu bar shows active sessions. Closing the main window leaves those sessions running until stopped or timed out.
-- Hardware nicknames apply within Audioflow. Virtual device names appear in other apps. System defaults stay unchanged.
+- Hardware nicknames apply within Audioflow. Virtual device names appear in other apps. Audioflow leaves system defaults alone. A receiving DAW may change the hardware sample rate. Check it before and after switching devices.
 - Local files stay in the folder you select. A cloud-synced folder follows that provider's settings. Desktop sessions are hidden from the bundled agent tools by default.
 
 Audioflow uses Apple’s [Core Audio process taps](https://developer.apple.com/documentation/coreaudio/capturing-system-audio-with-core-audio-taps) and [on-device speech recognition](https://developer.apple.com/videos/play/wwdc2025/277/). Screenshots show sample sessions.

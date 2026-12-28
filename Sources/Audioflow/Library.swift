@@ -123,6 +123,8 @@ private struct TakeDetail: View {
   @ViewState private var transcript = ""
   @ViewState private var notes = ""
   @ViewState private var generating = false
+  @ViewState private var syncing = false
+  @ViewState private var synced: SyncResult?
   @ViewState private var expanded = false
   @ViewState private var copied = false
   var body: some View {
@@ -134,6 +136,10 @@ private struct TakeDetail: View {
       }
     }
     if let warning = job.error ?? job.warning { Text(warning).foregroundStyle(.orange) }
+    if let warning = job.timingNotice {
+      Label(warning, systemImage: "clock.badge.exclamationmark").foregroundStyle(.orange).font(
+        .callout)
+    }
     ForEach(job.tracks, id: \.file) { track in
       HStack {
         Button {
@@ -153,6 +159,69 @@ private struct TakeDetail: View {
               "Silent channels \(String(describing:track.report.silentChannels)) · \(track.report.droppedFrames) dropped frames · \(track.report.fullScaleSamples.reduce(0,+)) full-scale samples"
             )
         }
+      }
+    }
+    if job.phase == .finished, !job.tracks.isEmpty,
+      job.tracks.allSatisfy({ $0.file.hasSuffix(".wav") })
+    {
+      HStack {
+        if job.tracks.count > 1 && job.tracks.allSatisfy({ $0.timing != nil }) {
+          Button(syncing ? "Aligning…" : "Export synchronized WAVs") {
+            syncing = true
+            Task {
+              defer { syncing = false }
+              do {
+                synced = try await Task.detached(priority: .utility) { try SyncExport.session(job) }
+                  .value
+              } catch { s.error = error.localizedDescription }
+            }
+          }.disabled(syncing)
+        }
+        if let synced {
+          Button("Show copies") { NSWorkspace.shared.activateFileViewerSelecting([synced.folder]) }
+        }
+        if synced != nil || job.tracks.count == 1 {
+          Button("Open in Timing & Phase") {
+            do {
+              let urls: [URL]
+              if let synced {
+                urls = synced.files.map { synced.folder.appendingPathComponent($0) }
+              } else {
+                urls = try job.tracks.map { try $0.original(in: job.checkedMediaFolder()) }
+              }
+              s.lab.add(urls, replace: true)
+              s.select(.timing)
+            } catch { s.error = error.localizedDescription }
+          }.disabled(s.lab.busy)
+        }
+      }
+      if job.tracks.contains(where: { $0.timing != nil }) {
+        DisclosureGroup("Capture timing") {
+          VStack(alignment: .leading, spacing: 6) {
+            ForEach(job.tracks, id: \.file) { track in
+              if let t = track.timing {
+                let drift = t.driftPPM.map { String(format: "%+.2f ppm", $0) } ?? "Short take"
+                let start = String(format: "%.3f ms", track.offset * 1000)
+                Text(
+                  "\(track.file) · \(Int(track.report.sampleRate)) Hz · Start \(start) · \(drift)"
+                ).lineLimit(2)
+                if let issue = t.warning {
+                  Text(issue).foregroundStyle(.orange)
+                } else {
+                  Text(
+                    "\(t.blocks) blocks · \(t.sampleGaps) gaps · \(t.sampleOverlaps) overlaps · \(t.hostJitterBlocks) host steps over one frame"
+                  )
+                  .foregroundStyle(.secondary)
+                }
+              }
+            }
+            Text(
+              "The clock rate is measured against the Mac. Devices can share a rate error while their tracks stay in sync. A probe checks actual signal delay."
+            )
+            .foregroundStyle(.secondary)
+          }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8).font(
+            .caption.monospacedDigit())
+        }.font(.callout)
       }
     }
     VStack(alignment: .leading, spacing: 12) {

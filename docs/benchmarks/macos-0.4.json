@@ -1,0 +1,1411 @@
+{
+  "platform": {
+    "model": "Apple M1 Max",
+    "cpuCores": 10,
+    "memoryGiB": 64,
+    "macOS": "27.3.1",
+    "reaper": "7.85/macOS-arm64",
+    "audioflow": "0.4.0",
+    "sampleRateHz": 44100,
+    "blockFrames": 512,
+    "date": "2026-12-28"
+  },
+  "trials": [
+    {
+      "test": "clock",
+      "run": 1,
+      "frames": 522932,
+      "skewFrames": 0,
+      "errors": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "seconds": 12
+    },
+    {
+      "test": "direct",
+      "run": 1,
+      "frames": 929280,
+      "blocks": 1815,
+      "sources": [
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 32.07612,
+            "p05": 32.105923,
+            "median": 32.124043,
+            "p95": 32.143903,
+            "max": 32.204866
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.601269,
+            "p05": 11.628211,
+            "median": 11.638463,
+            "p95": 11.654675,
+            "max": 11.702836
+          }
+        }
+      ],
+      "skewFrames": 0,
+      "pattern": "single"
+    },
+    {
+      "test": "stereo",
+      "run": 1,
+      "frames": 706048,
+      "blocks": 1379,
+      "sources": [
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 27.006865,
+            "p05": 27.030945,
+            "median": 27.047873,
+            "p95": 27.070045,
+            "max": 27.12369
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.621869,
+            "p05": 11.628282,
+            "median": 11.639035,
+            "p95": 11.657179,
+            "max": 11.700785
+          }
+        }
+      ],
+      "skewFrames": 0,
+      "pattern": "single"
+    },
+    {
+      "test": "split",
+      "run": 1,
+      "frames": 706560,
+      "blocks": 1380,
+      "sources": [
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 30.0529,
+            "p05": 30.076981,
+            "median": 30.097723,
+            "p95": 30.130625,
+            "max": 30.648947
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.634653,
+            "p05": 11.657052,
+            "median": 11.674469,
+            "p95": 11.705463,
+            "max": 12.22617
+          }
+        },
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 30.587912,
+            "p05": 30.6108,
+            "median": 30.63488,
+            "p95": 30.668974,
+            "max": 31.191826
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.63546,
+            "p05": 11.656918,
+            "median": 11.674561,
+            "p95": 11.705341,
+            "max": 12.226738
+          }
+        },
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 32.76372,
+            "p05": 32.784939,
+            "median": 32.807827,
+            "p95": 32.840729,
+            "max": 33.340693
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.635113,
+            "p05": 11.656809,
+            "median": 11.674452,
+            "p95": 11.705458,
+            "max": 12.226391
+          }
+        },
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 26.885986,
+            "p05": 26.903856,
+            "median": 26.922941,
+            "p95": 26.956081,
+            "max": 27.470827
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.647587,
+            "p05": 11.656886,
+            "median": 11.674529,
+            "p95": 11.705547,
+            "max": 12.225991
+          }
+        }
+      ],
+      "skewFrames": 0,
+      "pattern": "independent"
+    },
+    {
+      "test": "placement",
+      "run": 1,
+      "takes": [
+        {
+          "take": 1,
+          "frames": 726701,
+          "raw": {
+            "lagFrames": [
+              -522,
+              -522,
+              -522,
+              -522,
+              -522,
+              -522,
+              -522,
+              -522,
+              -522,
+              -522,
+              -522,
+              -522,
+              -522,
+              -522
+            ],
+            "minCorrelation": 0.9999735942120845
+          },
+          "firstTakeCalibrationFrames": -521.9999756760444,
+          "heldOutFrames": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "minAlignedCorrelation": 0.9999735942120845
+        },
+        {
+          "take": 2,
+          "frames": 726701,
+          "raw": {
+            "lagFrames": [
+              -522,
+              -522,
+              -522,
+              -522,
+              -522,
+              -522,
+              -522,
+              -522,
+              -522,
+              -522,
+              -522,
+              -522,
+              -522,
+              -522
+            ],
+            "minCorrelation": 0.9999735942120845
+          },
+          "firstTakeCalibrationFrames": -521.9999756760444,
+          "heldOutFrames": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "minAlignedCorrelation": 0.9999735942120845
+        }
+      ]
+    },
+    {
+      "test": "stress",
+      "run": 1,
+      "frames": 2073600,
+      "blocks": 4050,
+      "sources": [
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 26.643991,
+            "p05": 26.68786,
+            "median": 26.729822,
+            "p95": 26.783383,
+            "max": 26.826143
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.617039,
+            "p05": 11.644696,
+            "median": 11.676882,
+            "p95": 11.727904,
+            "max": 11.765336
+          },
+          "off": {
+            "min": 11.617755,
+            "p05": 11.646842,
+            "median": 11.692618,
+            "p95": 11.730288,
+            "max": 11.765336
+          },
+          "transition": {
+            "min": 11.64255,
+            "p05": 11.64956,
+            "median": 11.663054,
+            "p95": 11.723279,
+            "max": 11.756276
+          },
+          "armed": {
+            "min": 11.617039,
+            "p05": 11.642788,
+            "median": 11.670207,
+            "p95": 11.721359,
+            "max": 11.757945
+          },
+          "medianChangeMS": -0.022411
+        },
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 29.993773,
+            "p05": 30.119658,
+            "median": 30.164003,
+            "p95": 30.21884,
+            "max": 30.254841
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.617621,
+            "p05": 11.644801,
+            "median": 11.677226,
+            "p95": 11.728009,
+            "max": 11.764964
+          },
+          "off": {
+            "min": 11.618337,
+            "p05": 11.646947,
+            "median": 11.692962,
+            "p95": 11.730393,
+            "max": 11.764964
+          },
+          "transition": {
+            "min": 11.642655,
+            "p05": 11.64957,
+            "median": 11.662921,
+            "p95": 11.723146,
+            "max": 11.756381
+          },
+          "armed": {
+            "min": 11.617621,
+            "p05": 11.642763,
+            "median": 11.669597,
+            "p95": 11.721226,
+            "max": 11.758527
+          },
+          "medianChangeMS": -0.023365
+        },
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 35.113811,
+            "p05": 35.138845,
+            "median": 35.176754,
+            "p95": 35.227776,
+            "max": 35.265923
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.617153,
+            "p05": 11.644678,
+            "median": 11.677234,
+            "p95": 11.728149,
+            "max": 11.764972
+          },
+          "off": {
+            "min": 11.618822,
+            "p05": 11.646955,
+            "median": 11.692732,
+            "p95": 11.730521,
+            "max": 11.764972
+          },
+          "transition": {
+            "min": 11.637418,
+            "p05": 11.649435,
+            "median": 11.663406,
+            "p95": 11.723392,
+            "max": 11.756628
+          },
+          "armed": {
+            "min": 11.617153,
+            "p05": 11.642902,
+            "median": 11.670439,
+            "p95": 11.72158,
+            "max": 11.758297
+          },
+          "medianChangeMS": -0.022293
+        },
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 36.08489,
+            "p05": 36.123753,
+            "median": 36.164761,
+            "p95": 36.220789,
+            "max": 36.255598
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.614103,
+            "p05": 11.644859,
+            "median": 11.677045,
+            "p95": 11.728305,
+            "max": 11.76526
+          },
+          "off": {
+            "min": 11.614103,
+            "p05": 11.647004,
+            "median": 11.692781,
+            "p95": 11.730689,
+            "max": 11.76526
+          },
+          "transition": {
+            "min": 11.637706,
+            "p05": 11.649722,
+            "median": 11.662979,
+            "p95": 11.722965,
+            "max": 11.756439
+          },
+          "armed": {
+            "min": 11.617202,
+            "p05": 11.642713,
+            "median": 11.67037,
+            "p95": 11.721391,
+            "max": 11.758108
+          },
+          "medianChangeMS": -0.022411
+        }
+      ],
+      "exports": [
+        {
+          "frames": 176080,
+          "skewFrames": 0,
+          "errors": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "frames": 176160,
+          "skewFrames": 0,
+          "errors": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "frames": 176124,
+          "skewFrames": 0,
+          "errors": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "skewFrames": 0,
+      "startSetupSeconds": [
+        0.83927,
+        0.78665,
+        0.79847
+      ],
+      "pattern": "independent"
+    },
+    {
+      "test": "clock",
+      "run": 2,
+      "frames": 3302944,
+      "skewFrames": 0,
+      "errors": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "seconds": 75
+    },
+    {
+      "test": "direct",
+      "run": 2,
+      "frames": 919040,
+      "blocks": 1795,
+      "sources": [
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 36.384106,
+            "p05": 36.425042,
+            "median": 36.459923,
+            "p95": 36.493063,
+            "max": 36.53717
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.562666,
+            "p05": 11.597642,
+            "median": 11.619409,
+            "p95": 11.648973,
+            "max": 11.698326
+          }
+        }
+      ],
+      "skewFrames": 0,
+      "pattern": "single"
+    },
+    {
+      "test": "stereo",
+      "run": 2,
+      "frames": 705536,
+      "blocks": 1378,
+      "sources": [
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 32.976866,
+            "p05": 33.020973,
+            "median": 33.057928,
+            "p95": 33.09598,
+            "max": 33.143759
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.605476,
+            "p05": 11.630271,
+            "median": 11.659358,
+            "p95": 11.695431,
+            "max": 11.758779
+          }
+        }
+      ],
+      "skewFrames": 0,
+      "pattern": "single"
+    },
+    {
+      "test": "split",
+      "run": 2,
+      "frames": 707072,
+      "blocks": 1381,
+      "sources": [
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 30.742884,
+            "p05": 31.164885,
+            "median": 31.195879,
+            "p95": 31.25596,
+            "max": 31.298876
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.641274,
+            "p05": 11.653195,
+            "median": 11.682282,
+            "p95": 11.743079,
+            "max": 11.77455
+          }
+        },
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 31.119823,
+            "p05": 31.413078,
+            "median": 31.443834,
+            "p95": 31.509638,
+            "max": 31.555891
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.640724,
+            "p05": 11.652883,
+            "median": 11.682447,
+            "p95": 11.742767,
+            "max": 11.774
+          }
+        },
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 30.46298,
+            "p05": 30.529976,
+            "median": 30.563831,
+            "p95": 30.61986,
+            "max": 30.66206
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.640809,
+            "p05": 11.653207,
+            "median": 11.682294,
+            "p95": 11.743091,
+            "max": 11.775039
+          }
+        },
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 30.671835,
+            "p05": 30.711889,
+            "median": 30.743122,
+            "p95": 30.801773,
+            "max": 30.846834
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.64084,
+            "p05": 11.652761,
+            "median": 11.682086,
+            "p95": 11.742883,
+            "max": 11.77507
+          }
+        }
+      ],
+      "skewFrames": 0,
+      "pattern": "identical"
+    },
+    {
+      "test": "placement",
+      "run": 2,
+      "takes": [
+        {
+          "take": 1,
+          "frames": 726701,
+          "raw": {
+            "lagFrames": [
+              -510,
+              -510,
+              -510,
+              -510,
+              -510,
+              -510,
+              -510,
+              -510,
+              -510,
+              -510,
+              -510,
+              -510,
+              -510,
+              -510
+            ],
+            "minCorrelation": 0.9999735942120843
+          },
+          "firstTakeCalibrationFrames": -509.9999756760444,
+          "heldOutFrames": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "minAlignedCorrelation": 0.9999735942120845
+        },
+        {
+          "take": 2,
+          "frames": 726701,
+          "raw": {
+            "lagFrames": [
+              -510,
+              -510,
+              -510,
+              -510,
+              -510,
+              -510,
+              -510,
+              -510,
+              -510,
+              -510,
+              -510,
+              -510,
+              -510,
+              -510
+            ],
+            "minCorrelation": 0.9999735942120843
+          },
+          "firstTakeCalibrationFrames": -509.9999756760444,
+          "heldOutFrames": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "minAlignedCorrelation": 0.9999735942120845
+        }
+      ]
+    },
+    {
+      "test": "stress",
+      "run": 2,
+      "frames": 2073600,
+      "blocks": 4050,
+      "sources": [
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 34.105062,
+            "p05": 34.146786,
+            "median": 34.163952,
+            "p95": 34.197807,
+            "max": 34.272909
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.619249,
+            "p05": 11.644998,
+            "median": 11.656443,
+            "p95": 11.695221,
+            "max": 11.762777
+          },
+          "off": {
+            "min": 11.622826,
+            "p05": 11.645392,
+            "median": 11.656562,
+            "p95": 11.697451,
+            "max": 11.762777
+          },
+          "transition": {
+            "min": 11.634031,
+            "p05": 11.646906,
+            "median": 11.658112,
+            "p95": 11.6779,
+            "max": 11.728922
+          },
+          "armed": {
+            "min": 11.619249,
+            "p05": 11.64476,
+            "median": 11.655727,
+            "p95": 11.694423,
+            "max": 11.75181
+          },
+          "medianChangeMS": -0.000835
+        },
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 27.540922,
+            "p05": 27.60005,
+            "median": 27.623653,
+            "p95": 27.660847,
+            "max": 27.734756
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.623391,
+            "p05": 11.645326,
+            "median": 11.656293,
+            "p95": 11.695632,
+            "max": 11.763105
+          },
+          "off": {
+            "min": 11.623391,
+            "p05": 11.645564,
+            "median": 11.656532,
+            "p95": 11.697385,
+            "max": 11.763105
+          },
+          "transition": {
+            "min": 11.63412,
+            "p05": 11.646756,
+            "median": 11.657962,
+            "p95": 11.676797,
+            "max": 11.728296
+          },
+          "armed": {
+            "min": 11.627921,
+            "p05": 11.644777,
+            "median": 11.655578,
+            "p95": 11.695251,
+            "max": 11.737594
+          },
+          "medianChangeMS": -0.000954
+        },
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 34.978628,
+            "p05": 35.044062,
+            "median": 35.063982,
+            "p95": 35.100639,
+            "max": 35.167694
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.619641,
+            "p05": 11.644913,
+            "median": 11.656357,
+            "p95": 11.69516,
+            "max": 11.762215
+          },
+          "off": {
+            "min": 11.622025,
+            "p05": 11.645152,
+            "median": 11.656596,
+            "p95": 11.697771,
+            "max": 11.762215
+          },
+          "transition": {
+            "min": 11.633946,
+            "p05": 11.647297,
+            "median": 11.658026,
+            "p95": 11.677577,
+            "max": 11.728598
+          },
+          "armed": {
+            "min": 11.619641,
+            "p05": 11.644675,
+            "median": 11.655642,
+            "p95": 11.694171,
+            "max": 11.751963
+          },
+          "medianChangeMS": -0.000954
+        },
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 34.200907,
+            "p05": 34.235322,
+            "median": 34.252882,
+            "p95": 34.285784,
+            "max": 34.3647
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.619622,
+            "p05": 11.645133,
+            "median": 11.656339,
+            "p95": 11.695249,
+            "max": 11.762912
+          },
+          "off": {
+            "min": 11.622483,
+            "p05": 11.645288,
+            "median": 11.656577,
+            "p95": 11.697585,
+            "max": 11.762912
+          },
+          "transition": {
+            "min": 11.633689,
+            "p05": 11.647279,
+            "median": 11.657769,
+            "p95": 11.67732,
+            "max": 11.728341
+          },
+          "armed": {
+            "min": 11.619622,
+            "p05": 11.644895,
+            "median": 11.655862,
+            "p95": 11.694152,
+            "max": 11.751945
+          },
+          "medianChangeMS": -0.000715
+        }
+      ],
+      "exports": [
+        {
+          "frames": 176020,
+          "skewFrames": 0,
+          "errors": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "frames": 176016,
+          "skewFrames": 0,
+          "errors": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "frames": 176116,
+          "skewFrames": 0,
+          "errors": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "skewFrames": 0,
+      "startSetupSeconds": [
+        0.784,
+        0.7778,
+        0.78227
+      ],
+      "pattern": "independent"
+    },
+    {
+      "test": "clock",
+      "run": 3,
+      "frames": 13226132,
+      "skewFrames": 0,
+      "errors": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "seconds": 300
+    },
+    {
+      "test": "direct",
+      "run": 3,
+      "frames": 908800,
+      "blocks": 1775,
+      "sources": [
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 28.549194,
+            "p05": 28.57089,
+            "median": 28.607845,
+            "p95": 28.640985,
+            "max": 28.686285
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.609612,
+            "p05": 11.629401,
+            "median": 11.657535,
+            "p95": 11.678754,
+            "max": 11.725961
+          }
+        }
+      ],
+      "skewFrames": 0,
+      "pattern": "single"
+    },
+    {
+      "test": "stereo",
+      "run": 3,
+      "frames": 706560,
+      "blocks": 1380,
+      "sources": [
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 28.640032,
+            "p05": 28.682947,
+            "median": 28.723955,
+            "p95": 28.762817,
+            "max": 28.845072
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.62429,
+            "p05": 11.643841,
+            "median": 11.678888,
+            "p95": 11.712279,
+            "max": 11.795475
+          }
+        }
+      ],
+      "skewFrames": 0,
+      "pattern": "single"
+    },
+    {
+      "test": "split",
+      "run": 3,
+      "frames": 706560,
+      "blocks": 1380,
+      "sources": [
+        {
+          "initialFrames": 512,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 33.308744,
+            "p05": 33.450747,
+            "median": 33.522844,
+            "p95": 33.57203,
+            "max": 33.642769
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.629036,
+            "p05": 11.651925,
+            "median": 11.668375,
+            "p95": 11.72376,
+            "max": 11.77328
+          }
+        },
+        {
+          "initialFrames": 512,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 36.083698,
+            "p05": 36.118984,
+            "median": 36.150932,
+            "p95": 36.205125,
+            "max": 36.275864
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.628885,
+            "p05": 11.651773,
+            "median": 11.668224,
+            "p95": 11.723608,
+            "max": 11.772651
+          }
+        },
+        {
+          "initialFrames": 512,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 28.282881,
+            "p05": 28.316736,
+            "median": 28.348923,
+            "p95": 28.399706,
+            "max": 28.4729
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.629713,
+            "p05": 11.6521,
+            "median": 11.668337,
+            "p95": 11.723721,
+            "max": 11.773479
+          }
+        },
+        {
+          "initialFrames": 512,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 32.372952,
+            "p05": 32.411742,
+            "median": 32.440901,
+            "p95": 32.4929,
+            "max": 32.555819
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.628614,
+            "p05": 11.651025,
+            "median": 11.667238,
+            "p95": 11.722813,
+            "max": 11.772857
+          }
+        }
+      ],
+      "skewFrames": 0,
+      "pattern": "independent"
+    },
+    {
+      "test": "placement",
+      "run": 3,
+      "takes": [
+        {
+          "take": 1,
+          "frames": 727213,
+          "raw": {
+            "lagFrames": [
+              -474,
+              -474,
+              -474,
+              -474,
+              -474,
+              -474,
+              -474,
+              -474,
+              -474,
+              -474,
+              -474,
+              -474,
+              -474,
+              -474
+            ],
+            "minCorrelation": 0.9999735942120845
+          },
+          "firstTakeCalibrationFrames": -473.9999756760444,
+          "heldOutFrames": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "minAlignedCorrelation": 0.9999735942120845
+        },
+        {
+          "take": 2,
+          "frames": 726701,
+          "raw": {
+            "lagFrames": [
+              -474,
+              -474,
+              -474,
+              -474,
+              -474,
+              -474,
+              -474,
+              -474,
+              -474,
+              -474,
+              -474,
+              -474,
+              -474,
+              -474
+            ],
+            "minCorrelation": 0.9999735942120845
+          },
+          "firstTakeCalibrationFrames": -473.9999756760444,
+          "heldOutFrames": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "minAlignedCorrelation": 0.9999735942120845
+        }
+      ]
+    },
+    {
+      "test": "stress",
+      "run": 3,
+      "frames": 2073088,
+      "blocks": 4049,
+      "sources": [
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 29.225826,
+            "p05": 29.304028,
+            "median": 29.350758,
+            "p95": 29.410839,
+            "max": 29.478788
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.630954,
+            "p05": 11.650028,
+            "median": 11.685314,
+            "p95": 11.747064,
+            "max": 11.828842
+          },
+          "off": {
+            "min": 11.630954,
+            "p05": 11.655034,
+            "median": 11.687579,
+            "p95": 11.749472,
+            "max": 11.816444
+          },
+          "transition": {
+            "min": 11.648597,
+            "p05": 11.659636,
+            "median": 11.687936,
+            "p95": 11.721756,
+            "max": 11.757078
+          },
+          "armed": {
+            "min": 11.634531,
+            "p05": 11.64669,
+            "median": 11.680307,
+            "p95": 11.744275,
+            "max": 11.828842
+          },
+          "medianChangeMS": -0.007272
+        },
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 25.837898,
+            "p05": 26.123762,
+            "median": 26.279926,
+            "p95": 26.352882,
+            "max": 26.439905
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.630806,
+            "p05": 11.650357,
+            "median": 11.685166,
+            "p95": 11.747155,
+            "max": 11.829409
+          },
+          "off": {
+            "min": 11.630806,
+            "p05": 11.655125,
+            "median": 11.68755,
+            "p95": 11.7493,
+            "max": 11.815819
+          },
+          "transition": {
+            "min": 11.648688,
+            "p05": 11.659285,
+            "median": 11.687788,
+            "p95": 11.721882,
+            "max": 11.75693
+          },
+          "armed": {
+            "min": 11.633906,
+            "p05": 11.646709,
+            "median": 11.680636,
+            "p95": 11.744365,
+            "max": 11.829409
+          },
+          "medianChangeMS": -0.006914
+        },
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 27.300835,
+            "p05": 27.338743,
+            "median": 27.375937,
+            "p95": 27.43783,
+            "max": 27.504921
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.630617,
+            "p05": 11.650406,
+            "median": 11.685215,
+            "p95": 11.747204,
+            "max": 11.828981
+          },
+          "off": {
+            "min": 11.630617,
+            "p05": 11.654936,
+            "median": 11.687599,
+            "p95": 11.74935,
+            "max": 11.816107
+          },
+          "transition": {
+            "min": 11.648499,
+            "p05": 11.659502,
+            "median": 11.687838,
+            "p95": 11.722337,
+            "max": 11.757694
+          },
+          "armed": {
+            "min": 11.634193,
+            "p05": 11.646591,
+            "median": 11.680447,
+            "p95": 11.744581,
+            "max": 11.828981
+          },
+          "medianChangeMS": -0.007152
+        },
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 28.297663,
+            "p05": 28.332949,
+            "median": 28.37491,
+            "p95": 28.434896,
+            "max": 28.516769
+          },
+          "scheduledToReceiverMS": {
+            "min": 11.630428,
+            "p05": 11.650217,
+            "median": 11.685264,
+            "p95": 11.747492,
+            "max": 11.828792
+          },
+          "off": {
+            "min": 11.630428,
+            "p05": 11.654985,
+            "median": 11.687529,
+            "p95": 11.749554,
+            "max": 11.81711
+          },
+          "transition": {
+            "min": 11.649025,
+            "p05": 11.659622,
+            "median": 11.688245,
+            "p95": 11.722279,
+            "max": 11.757267
+          },
+          "armed": {
+            "min": 11.634004,
+            "p05": 11.646641,
+            "median": 11.680258,
+            "p95": 11.744225,
+            "max": 11.828792
+          },
+          "medianChangeMS": -0.007271
+        }
+      ],
+      "exports": [
+        {
+          "frames": 176100,
+          "skewFrames": 0,
+          "errors": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "frames": 176028,
+          "skewFrames": 0,
+          "errors": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "frames": 176064,
+          "skewFrames": 0,
+          "errors": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "skewFrames": 0,
+      "startSetupSeconds": [
+        0.78798,
+        0.79796,
+        0.78477
+      ],
+      "pattern": "independent"
+    }
+  ],
+  "worker": [
+    {
+      "stereoApps": 4,
+      "sampleBytes": 46080000,
+      "rssMiB": [
+        52.02,
+        77.8,
+        106.7,
+        106.72,
+        106.72,
+        106.73
+      ],
+      "fillCPU": 2.0,
+      "steadyCPU": 1.67,
+      "meanCPU": 1.9,
+      "version": "0.3.0",
+      "sampleRateHz": 48000
+    },
+    {
+      "stereoApps": 4,
+      "sampleBytes": 46080000,
+      "rssMiB": [
+        51.7,
+        77.58,
+        106.61,
+        106.61,
+        106.61,
+        106.62
+      ],
+      "fillCPU": 1.86,
+      "steadyCPU": 2.0,
+      "meanCPU": 1.9,
+      "version": "0.3.0",
+      "sampleRateHz": 48000
+    },
+    {
+      "stereoApps": 4,
+      "sampleBytes": 42336000,
+      "rssMiB": [
+        49.41,
+        73.38,
+        100.77,
+        100.88,
+        100.94,
+        101.03
+      ],
+      "fillCPU": 1.55,
+      "steadyCPU": 1.5,
+      "meanCPU": 1.54,
+      "version": "0.4.0",
+      "sampleRateHz": 44100
+    },
+    {
+      "stereoApps": 4,
+      "sampleBytes": 42336000,
+      "rssMiB": [
+        46.0,
+        70.44,
+        97.77,
+        97.89,
+        97.97,
+        98.05
+      ],
+      "fillCPU": 1.55,
+      "steadyCPU": 1.42,
+      "meanCPU": 1.51,
+      "version": "0.4.0",
+      "sampleRateHz": 44100
+    }
+  ]
+}

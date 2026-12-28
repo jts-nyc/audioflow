@@ -1,5 +1,6 @@
 """Optional worker CPU and memory measurement. No microphone or real app capture."""
 
+import argparse
 import json
 import os
 from pathlib import Path
@@ -63,13 +64,20 @@ def measure(players):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--app", type=Path, default=Path("dist/Audioflow.app"))
+    parser.add_argument(
+        "--sources", type=int, nargs="+", choices=[1, 2, 4], default=[1, 2, 4]
+    )
+    args = parser.parse_args()
+    binary = args.app.resolve() / "Contents/MacOS/audioflow"
     with tempfile.TemporaryDirectory() as tmp:
         source = Path(tmp) / "Signal.swift"
         source.write_text(
             Path("scripts/Tone.swift")
             .read_text()
             .replace("0.001 *", "0.0000001 *")
-            .replace("Interval: 30", "Interval: 185")
+            .replace("IntervalSinceNow: 30", "IntervalSinceNow: 185")
         )
         executable = str(Path(tmp) / "signal")
         sp.run(
@@ -88,7 +96,7 @@ if __name__ == "__main__":
             for hz in (320, 470, 560, 830):
                 players.append(sp.Popen([executable, str(hz)]))
             time.sleep(2)
-            for n in (1, 2, 4):
+            for n in args.sources:
                 measure(players[:n])
         finally:
             for p in players:

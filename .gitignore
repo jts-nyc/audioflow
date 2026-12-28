@@ -4,6 +4,7 @@
 dist/
 *.wav
 *.caf
+*.afclock
 *.m4a
 *.mp3
 *.vtt

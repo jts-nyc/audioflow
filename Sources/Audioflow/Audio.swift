@@ -1,4 +1,5 @@
 import AVFoundation
+import Accelerate
 import CoreAudio
 import Foundation
 import Ring
@@ -84,22 +85,27 @@ struct Snapshot {
   let rate: Double
   let channels: Int
   let blocks: [ArraySlice<Float>]
-  let offset: Double
+  var offset: Double
   let dropped: UInt64
+  var archive: ClockArchive? = nil
 
   func write(to folder: URL) throws -> Track {
     let url = folder.appendingPathComponent(file)
     let writer = try Writer(url: url, rate: rate, channels: channels)
     for chunk in blocks { try writer.write(chunk) }
     writer.close()
-    return Track(file: file, offset: offset, report: try Report.analyze(url, dropped: dropped))
+    let clock = archive?.save(url, rate: rate)
+    return Track(
+      file: file, offset: clock?.placement ?? offset,
+      report: try Report.analyze(url, dropped: dropped), timing: clock)
   }
 }
 
 struct Track: Codable {
   let file: String
-  let offset: Double
+  var offset: Double
   let report: Report
+  var timing: TrackClock? = nil
 }
 
 final class Writer {
@@ -107,7 +113,7 @@ final class Writer {
   private let file: AVAudioFile
   private var converter: AVAudioConverter?
   init(url: URL, rate: Double, channels: Int) throws {
-    guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: UInt32(channels))
+    guard let format = Self.pcm(rate: rate, channels: channels)
     else {
       throw Failure("Invalid sample rate or channel count.")
     }
@@ -140,6 +146,18 @@ final class Writer {
       settings[AVLinearPCMIsNonInterleaved] = false
       file = try AVAudioFile(forWriting: url, settings: settings)
     }
+  }
+
+  static func pcm(rate: Double, channels: Int) -> AVAudioFormat? {
+    guard (1...8).contains(channels) else { return nil }
+    if channels <= 2 {
+      return AVAudioFormat(standardFormatWithSampleRate: rate, channels: UInt32(channels))
+    }
+    guard
+      let layout = AVAudioChannelLayout(
+        layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | UInt32(channels))
+    else { return nil }
+    return AVAudioFormat(standardFormatWithSampleRate: rate, channelLayout: layout)
   }
 
   func close() { file.close() }
@@ -191,6 +209,8 @@ final class TrackInput {
   private let ring: OpaquePointer
   private var callback: AudioDeviceIOProcID?
   private var scratch: [Float]
+  private let clock: CaptureClock
+  var timing: TrackClock { clock.report(ring) }
   var speech: SpeechSink?
   var sessionStart: UInt64 = 0
   private var writer: Writer?
@@ -239,6 +259,7 @@ final class TrackInput {
     }
     self.rate = rate
     self.channels = channels
+    clock = CaptureClock(rate: rate, buffer: buffer, url: keepAudio ? url : nil)
     scratch = Array(repeating: 0, count: 8192 * channels)
     guard let r = af_create(UInt32(channels), UInt32(rate * 2)) else {
       throw Failure("Allocation failed.")
@@ -267,8 +288,11 @@ final class TrackInput {
       let frames = Int(af_read(ring, &scratch, 8192))
       if frames == 0 { break }
       totalFrames += frames
+      clock.consume(ring, start: sessionStart, through: totalFrames)
       let chunk = scratch.prefix(frames * channels)
-      peak = chunk.reduce(peak) { max($0, abs($1)) }
+      var blockPeak: Float = 0
+      vDSP_maxmgv(scratch, 1, &blockPeak, vDSP_Length(chunk.count))
+      peak = max(peak, blockPeak)
       do { try speech?.send(chunk, offset: offset(sessionStart)) } catch {
         speech?.end()
         speech = nil
@@ -287,16 +311,19 @@ final class TrackInput {
   func snapshot(start: UInt64) throws -> Snapshot {
     guard let history, history.count > 0 else { throw Failure("No frames buffered yet.") }
     let skipped = totalFrames - history.count / channels
+    let archive = clock.snapshot(ring, start: start, first: skipped)
     return Snapshot(
       file: url.lastPathComponent, rate: rate, channels: channels,
-      blocks: history.ordered, offset: offset(start) + Double(skipped) / rate,
-      dropped: af_drops(ring))
+      blocks: history.ordered,
+      offset: archive.clock.placement ?? (offset(start) + Double(skipped) / rate),
+      dropped: af_drops(ring), archive: archive)
   }
 
   func finish(start: UInt64) throws -> Track? {
     stop()
     var failure: Error?
     do { try drain() } catch { failure = error }
+    clock.finish()
     speech?.end()
     guard history == nil, writer != nil else {
       history = nil
@@ -310,8 +337,8 @@ final class TrackInput {
     writer?.close()
     writer = nil
     return Track(
-      file: url.lastPathComponent, offset: offset(start),
-      report: try Report.analyze(url, dropped: af_drops(ring)))
+      file: url.lastPathComponent, offset: timing.placement ?? offset(start),
+      report: try Report.analyze(url, dropped: af_drops(ring)), timing: timing)
   }
 
   deinit {

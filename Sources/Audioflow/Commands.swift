@@ -2,7 +2,7 @@ import Foundation
 import Speech
 
 typealias JSON = [String: Any]
-let version = "0.3.0"
+let version = "0.4.0"
 
 func json(_ value: some Encodable) throws -> Any {
   let encoder = JSONEncoder()
@@ -23,9 +23,16 @@ extension Job {
     data["folder"] = mediaFolder.path
     data.removeValue(forKey: "desktop")
     data.removeValue(forKey: "destination")
+    data.removeValue(forKey: "rejectedSwitch")
     if let input { data["input"] = ["name": input.name, "channels": input.channels] as JSON }
     if routing {
       data["device"] = routeName
+      if isSplit {
+        let base = (input?.channels.count ?? 0) + 1
+        data["stereoPairs"] = targets.enumerated().map { i, target in
+          ["pid": Int(target.pid), "left": base + 2 * i, "right": base + 2 * i + 1]
+        }
+      }
     } else {
       var order = targets.map { "PID " + String($0.pid) }
       if let input { order.append(input.name) }
@@ -38,7 +45,7 @@ extension Job {
 }
 
 enum Option: String, CaseIterable {
-  case id, pids, mic, input, channels, seconds, buffer, locale, offset
+  case id, pids, mic, input, channels, seconds, buffer, locale, offset, split
 
   var schema: JSON {
     switch self {
@@ -54,6 +61,12 @@ enum Option: String, CaseIterable {
       return [
         "type": "array", "items": ["type": "integer", "minimum": 1] as JSON, "maxItems": 8,
         "minItems": 1, "uniqueItems": true,
+      ]
+    case .split:
+      return [
+        "type": "boolean", "default": false,
+        "description":
+          "One stereo pair per app, in PID order. Requires 2–4 apps and a restart to change them.",
       ]
     case .mic:
       return [
@@ -86,7 +99,8 @@ enum Option: String, CaseIterable {
       let numbers = list.compactMap(integer)
       return Set(numbers).count == list.count
         && numbers.allSatisfy { (1...Int(Int32.max)).contains($0) }
-    case .mic: return (value as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() } ?? false
+    case .mic, .split:
+      return (value as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() } ?? false
     case .seconds: return integer(value).map { (1...7200).contains($0) } ?? false
     case .buffer: return integer(value).map { (0...600).contains($0) } ?? false
     case .locale:
@@ -127,8 +141,8 @@ struct Command {
     Command(
       name: "route",
       description:
-        "Expose selected apps as a public stereo Audioflow Input on this Mac until stopped or timed out.",
-      required: [.seconds, .pids], readOnly: false),
+        "Expose app audio on this Mac until stopped or timed out. Stereo mix by default. Use split for separate stereo pairs.",
+      required: [.seconds, .pids], optional: [.split], readOnly: false),
     Command(
       name: "switch", description: "Replace all sources on a running public route.",
       required: [.id, .pids], readOnly: false),
@@ -144,6 +158,11 @@ struct Command {
     Command(
       name: "save",
       description: "Save the rolling window to a new local take. The parent keeps buffering.",
+      required: [.id], readOnly: false),
+    Command(
+      name: "sync",
+      description:
+        "Export new synchronized WAV copies of one finished multitrack take into a fresh subfolder, trimming to common time. No changes to originals.",
       required: [.id], readOnly: false),
     Command(
       name: "meeting",
@@ -200,7 +219,8 @@ struct Command {
       return try Job.launch(
         pids: pids, mic: args["mic"] as? Bool ?? false, seconds: args["seconds"] as! Int,
         buffer: args["buffer"] as? Int ?? 0, routing: name == "route",
-        device: args["input"] as? String, channels: args["channels"] as? [Int] ?? []
+        device: args["input"] as? String, channels: args["channels"] as? [Int] ?? [],
+        split: args["split"] as? Bool ?? false
       ).result()
     default: break
     }
@@ -208,6 +228,7 @@ struct Command {
     guard job.visibleToAgents else { throw Failure("Private desktop session.") }
     switch name {
     case "status": return try job.result()
+    case "sync": return try json(SyncExport.session(job))
     case "stop", "save", "switch":
       return try job.request(name, targets: pids.map(Target.resolve)).result()
     case "meeting":
