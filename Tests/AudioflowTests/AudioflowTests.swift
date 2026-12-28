@@ -140,5 +140,7 @@ import Testing
     #"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"audioflow_start","arguments":{"seconds":0}}}"#
   )
   #expect((bad?["result"] as? JSON)?["isError"] as? Bool == true)
-  #expect(Set(MCP.tools.compactMap { $0["name"] as? String }).count == Command.catalog.count)
+  #expect(
+    Set(MCP.tools.compactMap { $0["name"] as? String }).count == Command.catalog.count
+      + Listening.tools.count)
 }

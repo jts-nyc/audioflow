@@ -1,7 +1,7 @@
 {
   "manifest_version": "0.3",
   "name": "audioflow",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Local audio capture and routing. Requires the Audioflow Mac app.",
   "author": {"name": "jts-nyc"},
   "server": {

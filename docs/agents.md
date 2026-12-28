@@ -11,6 +11,10 @@ Run the Mac installer first. Choose one setup path per client.
 
 Restart the client or start a new session. Try “List the apps playing audio” or “Keep a five-minute rolling buffer of the editor for the next hour. Leave the microphone off.” The GitHub marketplaces are self-distributed. No public directory approval is implied.
 
+## Listening
+
+Use the [listening guide](listening.md) for the five sound tools, clip permissions and examples. The client must support MCP audio content and pass it to an audio-capable model. Audioflow does not assume the host can do this just because the model accepts audio. Restart older MCP clients after updating the Mac app.
+
 ## Desktop privacy
 
 Connecting the tools does not arm a source. Enabled clients can request their own app capture or publish an input, even if sharing of desktop sessions is off. Disable the plugin in a client to disconnect it. Sessions started in the window are private to the desktop by default. To make future sessions available, turn on **Settings → Let connected agents access new desktop sessions**. For a saved take with access enabled, expand its entry in the Library and choose **Copy session ID for an agent**. Give the ID to your client.

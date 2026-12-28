@@ -10,6 +10,7 @@ struct Job: Codable {
   let routing: Bool
   var targets: [Target]
   let input: InputSpec?
+  var listening: Bool?
   var desktop: DesktopPlan?
   var destination: URL?
   var mediaFolder: URL { destination ?? folder }
@@ -108,7 +109,7 @@ struct Job: Codable {
 
   static func launch(
     pids: [Int32], mic: Bool, seconds: Int, buffer: Int, routing: Bool, device: String?,
-    channels: [Int], desktop: DesktopPlan? = nil, inputUID: String? = nil
+    channels: [Int], desktop: DesktopPlan? = nil, inputUID: String? = nil, audition: Pipe? = nil
   ) throws -> Job {
     guard !(mic && device != nil), channels.isEmpty || mic || device != nil else {
       throw Failure("Choose either --mic or --input NAME when selecting channels.")
@@ -122,6 +123,12 @@ struct Job: Codable {
       input: needsInput
         ? try InputSpec.select(name: device, channels: channels, uid: inputUID) : nil,
       seconds: seconds, bufferSeconds: buffer)
+    if audition != nil {
+      guard !routing, seconds == buffer, seconds <= 15, pids.count + (needsInput ? 1 : 0) == 1,
+        (job.input?.channels.count ?? 0) <= 2
+      else { throw Failure("Choose one app or one input with one or two channels.") }
+      job.listening = true
+    }
     job.desktop = desktop
     guard let executable = Bundle.main.executableURL,
       Bundle.main.object(forInfoDictionaryKey: "NSAudioCaptureUsageDescription") != nil
@@ -136,7 +143,11 @@ struct Job: Codable {
     child.executableURL = executable
     child.arguments = ["_worker", job.id.uuidString]
     child.standardInput = FileHandle.nullDevice
-    child.standardOutput = FileHandle.nullDevice
+    if let audition {
+      child.standardOutput = audition
+    } else {
+      child.standardOutput = FileHandle.nullDevice
+    }
     child.standardError = FileHandle.nullDevice
     do { try child.run() } catch {
       var failed = job
@@ -166,7 +177,7 @@ struct Job: Codable {
         throw Failure("Expected an active route.")
       }
     } else if verb == "save" {
-      guard phase == .live, bufferSeconds > 0 else {
+      guard listening != true, phase == .live, bufferSeconds > 0 else {
         throw Failure("Save only applies to an armed rolling buffer.")
       }
     } else if verb != "stop" {
@@ -206,7 +217,9 @@ private final class Indicator: NSObject {
     add("Open Audioflow", #selector(reopen))
     menu.addItem(meter)
     menu.addItem(.separator())
-    if job.bufferSeconds > 0 {
+    if job.listening == true {
+      add("Cancel listening", #selector(stop))
+    } else if job.bufferSeconds > 0 {
       add("Save last " + timeLabel(job.bufferSeconds), #selector(save))
       menu.addItem(.separator())
       let discard = NSMenuItem(title: "Stop buffering", action: nil, keyEquivalent: "")
@@ -242,7 +255,10 @@ private final class Indicator: NSObject {
   func update(_ job: Job, elapsed: Int, peak: Float) {
     let label =
       job.routing
-      ? "Route" : (job.desktop?.locale != nil ? "Notes" : job.bufferSeconds > 0 ? "Buffer" : "Rec")
+      ? "Route"
+      : job.listening == true
+        ? "Listen"
+        : (job.desktop?.locale != nil ? "Notes" : job.bufferSeconds > 0 ? "Buffer" : "Rec")
     var names = job.targets.map { target in
       NSRunningApplication(processIdentifier: target.pid)?.localizedName ?? "Process \(target.pid)"
     }
@@ -264,6 +280,8 @@ final class Worker {
   private var indicator: Indicator?
   private var signals = [DispatchSourceSignal]()
   private let pending = DispatchGroup()
+  private let serving = DispatchSemaphore(value: 1)
+  private var deliver = false
   private var lastCheck = -1
   private var peaks: [Float] = []
 
@@ -297,6 +315,8 @@ final class Worker {
         let mode: String
         if job.routing {
           mode = "a public device called " + job.routeName + " available to other Mac apps"
+        } else if job.listening == true {
+          mode = "a short audio clip shared with the connected agent and potentially its provider"
         } else if job.bufferSeconds > 0 {
           mode = "a rolling buffer of " + timeLabel(job.bufferSeconds)
         } else if job.desktop?.locale != nil {
@@ -430,11 +450,18 @@ final class Worker {
       try input.drain()
       peaks[i] = max(peaks[i], input.peak)
     }
-    if requested("stop") || elapsed >= job.seconds {
+    let stopping = requested("stop")
+    if stopping || elapsed >= job.seconds {
+      deliver = !stopping && job.listening == true
       try finish()
       return
     }
-    if job.bufferSeconds > 0 && requested("save") {
+    if job.bufferSeconds > 0 && job.listening != true && job.visibleToAgents
+      && requested("preview-request")
+    {
+      serveWindow()
+    }
+    if job.bufferSeconds > 0 && job.listening != true && requested("save") {
       if indicator?.action == "save" { indicator?.action = nil }
       let url = job.folder.appendingPathComponent("save")
       if FileManager.default.fileExists(atPath: url.path) {
@@ -484,6 +511,26 @@ final class Worker {
     }
   }
 
+  // Keep only immutable block references on the drain loop. Selection, mixing
+  // and pipe backpressure run at utility priority. At most one request per worker.
+  private func serveWindow() {
+    guard serving.wait(timeout: .now()) == .success else { return }
+    let url = job.folder.appendingPathComponent("preview-request")
+    guard let bytes = try? Data(contentsOf: url), bytes.count <= 2048,
+      let request = try? JSONDecoder().decode(RecallWindow.self, from: bytes)
+    else {
+      serving.signal()
+      return
+    }
+    try? FileManager.default.removeItem(at: url)
+    let snapshots = Result { try request.select(inputs, origin: start) }
+    DispatchQueue.global(qos: .utility).async(group: pending) { [job, serving] in
+      defer { serving.signal() }
+      let result = Result { try request.render(snapshots.get()) }
+      ExcerptPipe.respond(job: job, token: request.token, result: result)
+    }
+  }
+
   private func snapshot() throws {
     guard pending.wait(timeout: .now()) == .success else {
       throw Failure("Previous save still in progress.")
@@ -521,6 +568,12 @@ final class Worker {
     inputs.forEach { $0.stop() }
     job.phase = .finalizing
     try job.store()
+    if deliver, let input = inputs.first {
+      try input.drain()
+      let snap = try input.snapshot(start: start)
+      let clip = try snap.excerpt(start: snap.offset, seconds: snap.end - snap.offset, channel: nil)
+      try FileHandle.standardOutput.write(contentsOf: ExcerptPipe.encode(.success(clip)))
+    }
     let problems = finalizeResources()
     if !problems.isEmpty {
       let details = problems.joined(separator: " ")

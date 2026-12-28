@@ -2,7 +2,7 @@ import Foundation
 import Speech
 
 typealias JSON = [String: Any]
-let version = "0.2.0"
+let version = "0.3.0"
 
 func json(_ value: some Encodable) throws -> Any {
   let encoder = JSONEncoder()
@@ -24,7 +24,15 @@ extension Job {
     data.removeValue(forKey: "desktop")
     data.removeValue(forKey: "destination")
     if let input { data["input"] = ["name": input.name, "channels": input.channels] as JSON }
-    if routing { data["device"] = routeName }
+    if routing {
+      data["device"] = routeName
+    } else {
+      var order = targets.map { "PID " + String($0.pid) }
+      if let input { order.append(input.name) }
+      data["trackOrder"] = order.enumerated().map {
+        ["track": $0.offset + 1, "source": $0.element] as JSON
+      }
+    }
     return data
   }
 }
@@ -167,7 +175,8 @@ struct Command {
     case "doctor":
       let count = try Device.list().count
       var result: JSON = [
-        "version": version, "macOS": ProcessInfo.processInfo.operatingSystemVersionString,
+        "agentAudioExcerpts": Listening.enabled, "version": version,
+        "macOS": ProcessInfo.processInfo.operatingSystemVersionString,
         "deviceCount": count, "capturePermission": "not_checked",
         "bundled": Bundle.main.bundleIdentifier != nil, "transcription": false,
       ]

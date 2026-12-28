@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 // Newline-delimited JSON-RPC over local stdio. No sockets or free-form file tools.
 struct MCP {
@@ -21,7 +22,7 @@ struct MCP {
         "name": "audioflow_" + cmd.name, "description": cmd.description, "inputSchema": schema,
         "annotations": flags,
       ]
-    }
+    } + Listening.tools
   }
 
   mutating func reply(_ line: String) async -> JSON? {
@@ -59,13 +60,19 @@ struct MCP {
     case "ping": result = [:]
     case "tools/list" where initialized: result = ["tools": Self.tools]
     case "tools/call" where initialized:
-      guard
-        let cmd = Command.catalog.first(where: {
-          "audioflow_" + $0.name == params["name"] as? String
-        }),
+      guard let name = params["name"] as? String,
         let args = (params["arguments"] ?? JSON()) as? JSON
-      else { return error(-32602, "Unknown tool or invalid arguments") }
+      else { return error(-32602, "Invalid tool parameters") }
       do {
+        if let tool = Listening.tools.first(where: { $0["name"] as? String == name }) {
+          result = try await Task.detached(priority: .utility) {
+            try Listening.call(tool, args: args)
+          }.value
+          return ["jsonrpc": "2.0", "id": id, "result": result]
+        }
+        guard let cmd = Command.catalog.first(where: { "audioflow_" + $0.name == name }) else {
+          return error(-32602, "Unknown tool")
+        }
         let value = try await cmd.perform(args)
         let failed = (value as? JSON)?["phase"] as? String == "failed"
         result = ["content": [["type": "text", "text": try string(value)]], "isError": failed]
@@ -80,10 +87,51 @@ struct MCP {
   }
 
   mutating func serve() async throws {
+    // One short audio operation per connection. Long listens must not block
+    // status, stop or ping. Reject overlapping previews rather than queueing
+    // stale relative windows or unbounded PCM allocations.
+    let lane = OSAllocatedUnfairLock(initialState: false)
+    var pending: Task<Void, Error>?
+    let writer = NSLock()
     while let line = readLine() {
-      guard let response = await reply(line) else { continue }
-      try output(response, pretty: false)
+      if initialized,
+        let message = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? JSON,
+        message["method"] as? String == "tools/call",
+        let id = message["id"], let params = message["params"] as? JSON,
+        let name = params["name"] as? String,
+        Listening.tools.contains(where: { $0["name"] as? String == name })
+      {
+        let acquired = lane.withLock { busy -> Bool in
+          if busy { return false }
+          busy = true
+          return true
+        }
+        guard acquired else {
+          let busy: JSON = [
+            "content": [
+              ["type": "text", "text": "Audio operation in progress. Retry when it finishes."]
+            ], "isError": true,
+          ]
+          try writer.withLock {
+            try output(["jsonrpc": "2.0", "id": id, "result": busy] as JSON, pretty: false)
+          }
+          continue
+        }
+        let current = self
+        try await pending?.value
+        pending = Task.detached(priority: .utility) {
+          var connection = current
+          let response = await connection.reply(line)
+          try writer.withLock {
+            defer { lane.withLock { $0 = false } }
+            if let response { try output(response, pretty: false) }
+          }
+        }
+      } else if let response = await reply(line) {
+        try writer.withLock { try output(response, pretty: false) }
+      }
     }
+    try await pending?.value
   }
 }
 

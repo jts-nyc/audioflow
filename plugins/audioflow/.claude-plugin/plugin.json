@@ -1,7 +1,7 @@
 {
   "name":"audioflow",
   "description":"Capture, route and transcribe audio locally on macOS.",
-  "version":"0.2.0",
+  "version":"0.3.0",
   "author":{"name":"jts-nyc"},
   "license":"MIT"
 }

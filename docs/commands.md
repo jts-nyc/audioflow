@@ -17,6 +17,18 @@ Commands return JSON. Run `audioflow --help` for CLI syntax. MCP tool names use 
 | `meeting` | `id`, optional `locale` | Transcribe a finished take. Replaces its previous transcript. Returns counts and location only. |
 | `transcript` | `id`, optional `offset` | Send up to 8,000 characters to the client. Pass `nextOffset` to continue. |
 
+## Listening tools (MCP only)
+
+| Tool suffix | Action |
+| --- | --- |
+| `listen` | Capture one new clip from an exact app PID or explicitly approved hardware source. |
+| `recall` | Audition an interval from a running buffer. |
+| `isolate` | Hear a single source or channel from a saved take. |
+| `compare` | Return two level-matched previews. |
+| `inspect` | Measure a stored or buffered excerpt without returning any audio. |
+
+See [listening and troubleshooting](listening.md) for arguments, timing conventions, limits and the separate clip permission.
+
 The CLI and MCP share the same access checks. Their route command creates one stereo device named Audioflow Input. Use the window for custom names, multiple routes, separate pairs or hardware. Sessions created in the window have separate visibility controls. Keep the hidden `.audioflow-id` file with each take. Moving or replacing a folder prevents the library and agent tools from resolving the old session.
 
 The CLI also supports `check FILE`, `transcribe FILE [--locale en-US]` and `install-model LOCALE`. The MCP server exposes no arbitrary file path argument. No account, token, listening port or background login service is required.

@@ -36,3 +36,5 @@ Build a debug copy with `swift build`. Run `.build/debug/audioflow _docs .build/
 For the optional local model tests, generate a short synthetic speech file as described above. Run `AUDIOFLOW_SPEECH_FIXTURE="$PWD/.build/example.aiff" AUDIOFLOW_NOTES_TEST=1 swift test`. These checks may prepare Apple's English language asset and use on-device Apple Intelligence when supported. They do not open a microphone.
 
 The app and plugin use the same [editable vector icon](plugins/audioflow/assets/audioflow.svg). The design uses Turquoise Green, Orange, Salvia Blue and Pale Lemon Yellow from [Sanzo Wada's combination 272](https://wadacolors.com/combinations/272/), with a darker outline for clarity.
+
+For opt-in testing of MCP clip delivery, continuous capture under load and the multi-source memory budget, see [Performance checks](docs/performance.md).

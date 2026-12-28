@@ -57,11 +57,14 @@ struct LibraryView: View {
             HStack {
               Image(systemName: "waveform").foregroundStyle(Color.flow)
               Text(
-                job.routing ? job.routeName : job.desktop?.workspace.title ?? "Command line session"
+                job.routing
+                  ? job.routeName
+                  : job.listening == true
+                    ? "Agent listening" : job.desktop?.workspace.title ?? "Command line session"
               )
               Text(job.phase.rawValue.capitalized).foregroundStyle(.secondary)
               Spacer()
-              if job.bufferSeconds > 0 {
+              if job.listening != true && job.bufferSeconds > 0 {
                 Button("Save moment") { s.action(job, "save") }.disabled(job.phase != .live)
               }
               Button("Stop") { s.action(job, "stop") }
@@ -225,6 +228,7 @@ private struct TakeDetail: View {
 }
 
 struct SettingsView: View {
+  @AppStorage("agentAudioExcerpts") private var agentAudio = false
   @EnvironmentObject var s: Studio
   var body: some View {
     ScrollView {
@@ -250,6 +254,12 @@ struct SettingsView: View {
           Text(
             "When enabled, agents can see, save and stop these sessions and read their transcripts. This switch controls sharing of window sessions only. Connected agents can still start their own app capture. Hardware inputs always require confirmation."
           ).font(.callout).foregroundStyle(.secondary)
+          Divider()
+          Toggle("Allow connected agents to receive short audio clips", isOn: $agentAudio)
+          Text(
+            "Allows listening to a selected app or approved input and sharing up to 15 seconds per clip from agent-visible sessions. Audio may reach the agent’s provider. This is separate from recording. Turn off to block new clips. Local measurements remain available."
+          )
+          .font(.callout).foregroundStyle(.secondary)
           Button("Open macOS privacy settings") {
             if let url = URL(
               string: "x-apple.systempreferences:com.apple.preference.security?Privacy")

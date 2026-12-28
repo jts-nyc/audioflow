@@ -55,6 +55,17 @@ OSStatus af_input(AudioDeviceID device, const AudioTimeStamp *now,
     goto drop;
   if (!head && n && time)
     atomic_store(&r->origin, time->mHostTime);
+  // Common interleaved case. Copy directly, with at most one wrap.
+  if (!r->sourceChannels && input->mNumberBuffers == 1) {
+    uint32_t offset = head % r->capacity;
+    uint32_t first = n < r->capacity - offset ? n : r->capacity - offset;
+    size_t stride = channels * sizeof(float);
+    memcpy(r->data + offset * channels, b->mData, first * stride);
+    if (first < n)
+      memcpy(r->data, (const char *)b->mData + first * stride, (n - first) * stride);
+    atomic_store(&r->head, head + n);
+    return noErr;
+  }
   for (uint32_t i = 0; i < n; i++) {
     float *dst = r->data + ((head + i) % r->capacity) * r->channels;
     if (r->sourceChannels) {

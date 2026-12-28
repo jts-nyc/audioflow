@@ -13,7 +13,7 @@
 
 <p align="center">
   <img alt="macOS 15+" src="https://img.shields.io/badge/macOS-15%2B-292a23?style=flat-square">
-  <img alt="Version 0.2.0" src="https://img.shields.io/badge/preview-0.2.0-b5decc?style=flat-square">
+  <img alt="Version 0.3.0" src="https://img.shields.io/badge/preview-0.3.0-b5decc?style=flat-square">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-f37420?style=flat-square"></a>
 </p>
 
@@ -95,6 +95,14 @@ The buffer holds uncompressed audio in memory. At 48 kHz, five minutes of stereo
 - Local files stay in the folder you select. A cloud-synced folder follows that provider's settings. Desktop sessions are hidden from the bundled agent tools by default.
 
 Audioflow uses Apple’s [Core Audio process taps](https://developer.apple.com/documentation/coreaudio/capturing-system-audio-with-core-audio-taps) and [on-device speech recognition](https://developer.apple.com/videos/play/wwdc2025/277/). Screenshots show sample sessions.
+
+## Investigate a sound
+
+Heard a buzz about 15 seconds ago? If the relevant sources were armed, an audio-capable agent can retrieve just that moment, then check each track at the same timestamp. The buffer keeps running. The original tracks stay local unless you choose to share clips.
+
+**Audio sharing is off by default.** Local measurements work without it for agent-visible sessions. Enable short clips separately in Settings to let a trusted client receive sound. Each clip is at most 15 seconds. Repeated calls can share additional audio.
+
+[Listening tools and example requests](docs/listening.md) · [Memory, CPU and monitoring latency](docs/performance.md)
 
 ## Optional automation
 
