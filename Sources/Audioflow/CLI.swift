@@ -10,7 +10,7 @@ enum CLI {
       audioflow switch ID --pid PID [--pid PID ...]
       audioflow status ID | stop ID | save ID
       audioflow check FILE | sync ID
-      \(TimingCLI.usage)
+      \(TimingCLI.usage.replacingOccurrences(of:"\n",with:"\n  "))
       audioflow install-model LOCALE
       audioflow transcribe FILE [--locale en-US]
       audioflow meeting ID [--locale en-US]
@@ -19,7 +19,8 @@ enum CLI {
 
     Start and route return a session UUID. Repeat --pid for up to four apps.
     Recording uses separate WAV files. A rolling buffer is saved only by save.
-    Routing publishes a stereo input to other apps until stopped or timed out.
+    Routing publishes a stereo mix or separate pairs until stopped or timed out.
+    A live switch can briefly blend both sources. Stop first for strict separation.
     """
 
   static func parse(_ options: [String], positional: Bool) throws -> JSON {

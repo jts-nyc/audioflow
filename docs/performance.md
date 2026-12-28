@@ -8,7 +8,7 @@ These tests separate four questions. Does an existing path change when recording
 
 **28 December 2026 · Audioflow 0.4.0 · Apple M1 Max · 10 cores · 64 GiB · macOS 27.3.1 · REAPER 7.85 arm64.** The output was a muted pair of built-in speakers. All sources were deterministic software fixtures. No microphone, acoustic return or private session material went into the benchmark. No Live or Logic measurements are claimed.
 
-We ran each of the six [published tests](../scripts/benchmarks/README.md) three times on fresh routes or captures. The [per-run JSON](benchmarks/macos-0.4.json) includes every result, initial silence, extrema, percentiles, per-pair medians, calibration lags and retained-frame counts. The trials use 44,100 Hz and 512 frames, except the older worker’s native 48 kHz captures in the memory comparison. All timings below are in milliseconds unless otherwise stated.
+We ran each of the six [main tests](../scripts/benchmarks/README.md) three times on fresh routes or captures. The [per-run JSON](benchmarks/macos-0.4.json) includes every result, initial silence, extrema, percentiles, per-pair medians, calibration lags and retained-frame counts. The trials use 44,100 Hz and 512 frames, except the older worker’s native 48 kHz captures in the memory comparison. All timings below are in milliseconds unless otherwise stated.
 
 ### Continuous buffering and transitions
 
@@ -23,6 +23,20 @@ The control was an already-running eight-channel virtual route to REAPER with no
 The two median columns show pair 1. The extrema include all pairs and transitions. Armed medians were slightly lower, consistent with run-to-run variability. **No timing improvement is inferred.** No source-sequence errors or reported REAPER underruns occurred in 6,220,288 frames per checked channel. All nine exports started on the same source frame across four files. The largest absolute median shift was below the 0.1 ms added-delay budget. The individual callback spread was larger, so this is not a worst-case bound.
 
 Four-app setup took 0.778–0.839 seconds from the test command to its reply. The existing digital stream continued throughout. Setup time measures when the buffer is ready. The separate limit of one interruption shorter than 500 ms applies to an audible break during arming or reconfiguration. Physical audibility remains untested.
+
+### Changing the active source
+
+An additional [switch test](../scripts/benchmarks/switch.py) used two deterministic sources with the same hardware sample counter. A direct receiver held one public stereo input open across six changes. We repeated this on six fresh routes, including three exploratory runs and three runs with the packaged fixture. All used the installed 0.4.0 build, muted output and the same 512-frame format.
+
+| Measurement across 36 switches | Observed range |
+| --- | ---: |
+| Command start to acknowledgment | 225.85–293.11 ms |
+| Command start to the first callback containing the new signal alone | 206.56–266.19 ms |
+| Silence or overlap at the transition | 0–476 frames, up to 10.79 ms |
+
+The old signal continued while the command was taking effect. Acknowledgment includes CLI launch and status polling. Six switches had no intermediate samples. The others showed either silence or the sum of both sources. Every frame outside those transitions matched the expected single-source sequence. All six receiver clocks remained continuous. These digital results are below the 500 ms one-time allowance. They cannot establish the interruption heard from a physical output.
+
+**A live switch can briefly pass both sources to a receiving app.** For a strict privacy boundary, stop the previous route before opening a new one. [Individual switch observations](benchmarks/switch-0.4.json)
 
 ### Delivery to an input
 

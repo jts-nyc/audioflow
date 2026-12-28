@@ -10,7 +10,7 @@ Commands return JSON. Run `audioflow --help` for CLI syntax. MCP tool names use 
 | `active` | None | In-progress sessions and selected sources. |
 | `start` | `seconds`, optionally `pids`, `mic` or `input`, `channels`, `buffer` | Timed WAV recording or armed rolling buffer. At least one source is required. |
 | `route` | `seconds`, `pids`, optional `split` | Publish a stereo mix. With `split`, give two to four apps one pair each in PID order. |
-| `switch` | `id`, `pids` | Replace the sources on a stereo route using the same output. Restart to change a split route or another device. |
+| `switch` | `id`, `pids` | Replace the sources on a stereo route using the same output. A live switch may briefly blend sources. Restart for strict separation, split routes or a different output. |
 | `status` | `id` | Session phase, folder, sources and finalized track details. |
 | `save` | `id` | New take with its own ID, linked to the running buffer by `parentID`. |
 | `stop` | `id` | Finalize a recording, discard unsaved history or close a public route. |

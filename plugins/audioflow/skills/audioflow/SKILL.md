@@ -28,7 +28,7 @@ Use the local Audioflow tools. If unavailable, look for `~/.local/bin/audioflow`
 
 ## Timing and phase
 
-- Use `split: true` on a route for one stereo pair per requested PID. Check `stereoPairs` and `routeTiming`. Recheck after any route, buffer or device change. Do not promise a maximum live-monitoring delay from recording alignment.
+- Use `split: true` on a route for one stereo pair per requested PID. Check `stereoPairs` and `routeTiming`. A live switch can overlap both sources. Stop the previous route first when privacy requires separation. Recheck after any route, buffer or device change. Do not promise a maximum live-monitoring delay from recording alignment.
 - Look for `timingNotice`, clock discontinuities and drops. With permission to write new files, use `audioflow_sync` on a finished multitrack session. It preserves originals and trims synchronized copies to their overlap. Never treat old offsets as a reusable hardware calibration.
 - For a shared finished WAV take, use `audioflow_calibrate` on a known common signal or `audioflow_phase` on related mics. Supply `id`, `referenceTrack`, `referenceChannel`, `targetTrack`, `targetChannel` and `seconds`. Index from one. Use `preserveTarget: true` on room mics or stereo pairs. Prefer a short isolated passage. Positive lag means the target is late. Report ambiguous peaks and preserve spatial timing. A phase suggestion is an audition, not a measured converter delay.
 - Only if the user requests audio and clip sharing is enabled, call `audioflow_phase_preview` with the same selection and a one-based `choice`. A is original, B is adjusted. The default is mono. `stereo: true` splits the pair left and right.

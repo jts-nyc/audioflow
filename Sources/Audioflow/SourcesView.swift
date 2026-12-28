@@ -179,6 +179,13 @@ struct SourcePicker: View {
           Button("Done") { s.showSources = false }.keyboardShortcut(.defaultAction)
         }
       }
+      if s.draft != nil {
+        Label(
+          "A live change can briefly mix the old and new sources. Stop this route first if they must stay separate.",
+          systemImage: "info.circle"
+        )
+        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      }
       TextField("Search by app or input name", text: $search).textFieldStyle(.roundedBorder)
         .controlSize(.large)
       ScrollView {

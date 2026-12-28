@@ -144,7 +144,9 @@ struct Command {
         "Expose app audio on this Mac until stopped or timed out. Stereo mix by default. Use split for separate stereo pairs.",
       required: [.seconds, .pids], optional: [.split], readOnly: false),
     Command(
-      name: "switch", description: "Replace all sources on a running public route.",
+      name: "switch",
+      description:
+        "Replace apps on an active stereo route with the same output. Audio may overlap briefly. For strict separation, stop and restart instead.",
       required: [.id, .pids], readOnly: false),
     Command(
       name: "status",

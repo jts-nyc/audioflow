@@ -1,0 +1,328 @@
+{
+  "version": "0.4.0",
+  "sampleRate": 44100,
+  "receiver": "Core Audio",
+  "blockFrames": 512,
+  "trials": [
+    {
+      "run": 1,
+      "frames": 920576,
+      "initialFrames": 0,
+      "phaseChange": 0,
+      "outsideTransitions": 0,
+      "longestBlockIntervalMS": 11.793852,
+      "switches": [
+        {
+          "commandMS": 236.852,
+          "firstBlockMS": 250.544,
+          "unmatchedFrames": 188,
+          "silentFrames": 0,
+          "mixedFrames": 188,
+          "transitionFrames": 188
+        },
+        {
+          "commandMS": 238.885,
+          "firstBlockMS": 249.827,
+          "unmatchedFrames": 188,
+          "silentFrames": 188,
+          "mixedFrames": 0,
+          "transitionFrames": 188
+        },
+        {
+          "commandMS": 241.405,
+          "firstBlockMS": 249.823,
+          "unmatchedFrames": 188,
+          "silentFrames": 0,
+          "mixedFrames": 188,
+          "transitionFrames": 188
+        },
+        {
+          "commandMS": 236.025,
+          "firstBlockMS": 253.313,
+          "unmatchedFrames": 188,
+          "silentFrames": 188,
+          "mixedFrames": 0,
+          "transitionFrames": 188
+        },
+        {
+          "commandMS": 229.294,
+          "firstBlockMS": 206.561,
+          "unmatchedFrames": 188,
+          "silentFrames": 0,
+          "mixedFrames": 188,
+          "transitionFrames": 188
+        },
+        {
+          "commandMS": 227.314,
+          "firstBlockMS": 222.104,
+          "unmatchedFrames": 188,
+          "silentFrames": 188,
+          "mixedFrames": 0,
+          "transitionFrames": 188
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "frames": 936448,
+      "initialFrames": 0,
+      "phaseChange": 0,
+      "outsideTransitions": 0,
+      "longestBlockIntervalMS": 11.720896,
+      "switches": [
+        {
+          "commandMS": 293.108,
+          "firstBlockMS": 264.566,
+          "unmatchedFrames": 268,
+          "silentFrames": 268,
+          "mixedFrames": 0,
+          "transitionFrames": 268
+        },
+        {
+          "commandMS": 238.447,
+          "firstBlockMS": 251.107,
+          "unmatchedFrames": 268,
+          "silentFrames": 0,
+          "mixedFrames": 268,
+          "transitionFrames": 268
+        },
+        {
+          "commandMS": 229.432,
+          "firstBlockMS": 245.788,
+          "unmatchedFrames": 244,
+          "silentFrames": 0,
+          "mixedFrames": 244,
+          "transitionFrames": 244
+        },
+        {
+          "commandMS": 235.041,
+          "firstBlockMS": 224.322,
+          "unmatchedFrames": 268,
+          "silentFrames": 0,
+          "mixedFrames": 268,
+          "transitionFrames": 268
+        },
+        {
+          "commandMS": 240.998,
+          "firstBlockMS": 222.48,
+          "unmatchedFrames": 244,
+          "silentFrames": 0,
+          "mixedFrames": 244,
+          "transitionFrames": 244
+        },
+        {
+          "commandMS": 225.85,
+          "firstBlockMS": 229.885,
+          "unmatchedFrames": 268,
+          "silentFrames": 0,
+          "mixedFrames": 268,
+          "transitionFrames": 268
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "frames": 916480,
+      "initialFrames": 0,
+      "phaseChange": 0,
+      "outsideTransitions": 0,
+      "longestBlockIntervalMS": 11.782885,
+      "switches": [
+        {
+          "commandMS": 230.971,
+          "firstBlockMS": 245.445,
+          "unmatchedFrames": 4,
+          "silentFrames": 4,
+          "mixedFrames": 0,
+          "transitionFrames": 4
+        },
+        {
+          "commandMS": 231.564,
+          "firstBlockMS": 247.779,
+          "unmatchedFrames": 4,
+          "silentFrames": 0,
+          "mixedFrames": 4,
+          "transitionFrames": 4
+        },
+        {
+          "commandMS": 240.516,
+          "firstBlockMS": 249.424,
+          "unmatchedFrames": 4,
+          "silentFrames": 4,
+          "mixedFrames": 0,
+          "transitionFrames": 4
+        },
+        {
+          "commandMS": 240.475,
+          "firstBlockMS": 253.734,
+          "unmatchedFrames": 4,
+          "silentFrames": 0,
+          "mixedFrames": 4,
+          "transitionFrames": 4
+        },
+        {
+          "commandMS": 236.793,
+          "firstBlockMS": 246.504,
+          "unmatchedFrames": 4,
+          "silentFrames": 4,
+          "mixedFrames": 0,
+          "transitionFrames": 4
+        },
+        {
+          "commandMS": 244.533,
+          "firstBlockMS": 254.616,
+          "unmatchedFrames": 4,
+          "silentFrames": 0,
+          "mixedFrames": 4,
+          "transitionFrames": 4
+        }
+      ]
+    }
+  ],
+  "pilot": [
+    {
+      "run": 1,
+      "frames": 929280,
+      "initialFrames": 0,
+      "phaseChange": 0,
+      "outsideTransitions": 0,
+      "totalSilentFrames": 584,
+      "totalMixedFrames": 72,
+      "longestBlockIntervalMS": 11.725187,
+      "switches": [
+        {
+          "commandMS": 233.756,
+          "firstBlockMS": 236.817,
+          "transitionFrames": 36,
+          "unmatchedFrames": 36
+        },
+        {
+          "commandMS": 234.736,
+          "firstBlockMS": 235.983,
+          "transitionFrames": 476,
+          "unmatchedFrames": 476
+        },
+        {
+          "commandMS": 241.8,
+          "firstBlockMS": 234.544,
+          "transitionFrames": 36,
+          "unmatchedFrames": 36
+        },
+        {
+          "commandMS": 241.694,
+          "firstBlockMS": 237.535,
+          "transitionFrames": 36,
+          "unmatchedFrames": 36
+        },
+        {
+          "commandMS": 252.147,
+          "firstBlockMS": 230.202,
+          "transitionFrames": 36,
+          "unmatchedFrames": 36
+        },
+        {
+          "commandMS": 233.285,
+          "firstBlockMS": 222.946,
+          "transitionFrames": 36,
+          "unmatchedFrames": 36
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "frames": 930304,
+      "initialFrames": 0,
+      "phaseChange": 0,
+      "outsideTransitions": 0,
+      "totalSilentFrames": 0,
+      "totalMixedFrames": 0,
+      "longestBlockIntervalMS": 11.713028,
+      "switches": [
+        {
+          "commandMS": 234.899,
+          "firstBlockMS": 246.423,
+          "transitionFrames": 0,
+          "unmatchedFrames": 0
+        },
+        {
+          "commandMS": 237.808,
+          "firstBlockMS": 233.094,
+          "transitionFrames": 0,
+          "unmatchedFrames": 0
+        },
+        {
+          "commandMS": 231.386,
+          "firstBlockMS": 241.79,
+          "transitionFrames": 0,
+          "unmatchedFrames": 0
+        },
+        {
+          "commandMS": 236.1,
+          "firstBlockMS": 255.158,
+          "transitionFrames": 0,
+          "unmatchedFrames": 0
+        },
+        {
+          "commandMS": 239.465,
+          "firstBlockMS": 252.27,
+          "transitionFrames": 0,
+          "unmatchedFrames": 0
+        },
+        {
+          "commandMS": 240.982,
+          "firstBlockMS": 257.616,
+          "transitionFrames": 0,
+          "unmatchedFrames": 0
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "frames": 925184,
+      "initialFrames": 0,
+      "phaseChange": 0,
+      "outsideTransitions": 0,
+      "totalSilentFrames": 1332,
+      "totalMixedFrames": 308,
+      "longestBlockIntervalMS": 11.6961,
+      "switches": [
+        {
+          "commandMS": 242.223,
+          "firstBlockMS": 266.193,
+          "transitionFrames": 308,
+          "unmatchedFrames": 308
+        },
+        {
+          "commandMS": 236.793,
+          "firstBlockMS": 245.546,
+          "transitionFrames": 204,
+          "unmatchedFrames": 204
+        },
+        {
+          "commandMS": 235.75,
+          "firstBlockMS": 254.811,
+          "transitionFrames": 308,
+          "unmatchedFrames": 308
+        },
+        {
+          "commandMS": 238.904,
+          "firstBlockMS": 252.292,
+          "transitionFrames": 204,
+          "unmatchedFrames": 204
+        },
+        {
+          "commandMS": 290.348,
+          "firstBlockMS": 258.208,
+          "transitionFrames": 308,
+          "unmatchedFrames": 308
+        },
+        {
+          "commandMS": 243.759,
+          "firstBlockMS": 259.083,
+          "transitionFrames": 308,
+          "unmatchedFrames": 308
+        }
+      ]
+    }
+  ]
+}

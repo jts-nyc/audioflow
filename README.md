@@ -51,7 +51,7 @@ The installer also puts a launcher at `~/.local/bin/audioflow`. It leaves your s
 
 Choose **+** next to **Virtual Devices** and give the input a name. Start playback in a source app, choose **Add source**, then **Start routing**. Pick the new name as the microphone or input in the receiving app.
 
-- **Stereo mix** combines app audio on one pair. Switch apps on the same output while the receiver stays connected.
+- **Stereo mix** combines app audio on one pair. Switch apps on the same output while the receiver stays connected. The two sources can overlap briefly. Stop and restart the route if separation is essential.
 - **Separate pairs** gives each app its own left and right channels. Use this for multitrack work. Start the apps on the same stereo output first.
 - **Hardware inputs** occupy separate channels before the app channels. Routing includes every input channel on the selected device, up to eight. To capture just a few, use Recorder, Rolling Buffer or Meeting Notes instead.
 
@@ -108,6 +108,7 @@ We tested on one M1 Max Mac with muted built-in output, REAPER 7.85, 44.1 kHz an
 | What we measured | Result |
 | --- | --- |
 | Adding four rolling buffers to an active eight-channel route | Largest absolute change in median delivery time **0.0234 ms**. No sample breaks during nine arm, inspect, save, align and stop cycles. |
+| Changing the source on an open stereo input | Longest measured silence or overlap **10.8 ms** in 36 changes. The new source reached the receiver 207–266 ms after the command began. |
 | Delivery to REAPER’s first track effect | **11.64–11.68 ms** per-run medians from the scheduled output time of the first sample. A direct Core Audio receiver measured **11.62–11.66 ms**. |
 | Four apps on one stereo output clock | **0 samples of skew** across all four stereo pairs in three REAPER tests. One run started with a silent block. |
 | Recorded placement in REAPER | Three fresh routes landed **474–522 samples early**. A separate calibration per route left **0 samples** of residual offset on all 42 held-back markers. |

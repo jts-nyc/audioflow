@@ -1,6 +1,6 @@
 # Digital timing fixture
 
-Run these checks only on a test Mac with ordinary audio work stopped. The **clock** and **direct** tests use Core Audio alone. The remaining tests use an installed copy of REAPER at `/Applications/REAPER.app` (system Applications folder). They create a disposable project and configuration. Leave that window alone until it closes. Do not run a second copy at the same time.
+Run these checks only on a test Mac with ordinary audio work stopped. The **clock**, **direct** and **switch** tests use Core Audio alone. The remaining tests use an installed copy of REAPER at `/Applications/REAPER.app` (system Applications folder). They create a disposable project and configuration. Leave that window alone until it closes. Do not run a second copy at the same time.
 
 ## Before running
 
@@ -15,6 +15,7 @@ From the repository root, with NumPy and SciPy installed in your preferred envir
 ./scripts/build.sh
 python3 scripts/benchmarks/run.py clock --seconds 12
 python3 scripts/benchmarks/run.py direct
+python3 scripts/benchmarks/switch.py
 python3 scripts/benchmarks/run.py stereo
 python3 scripts/benchmarks/run.py split
 python3 scripts/benchmarks/run.py split --identical
@@ -28,9 +29,11 @@ Use `--app /path/to/Audioflow.app` to test a different build with the same CLI. 
 
 1. Independent processes generate deterministic sequences indexed by the built-in output device’s sample counter. The source logs render callback entry time and the scheduled host time of each first output sample. The source and receiver use the same Mac wall clock to relate callback entries. This is a software timestamp comparison. Discard runs with wall-clock steps or unrelated device changes.
 2. The clock test saves four stereo stems and invokes `sync`. The delivery tests sample the virtual input directly or at REAPER’s first track effect. The REAPER test uses the standard [ReaScript API](https://www.reaper.fm/sdk/reascript/reascripthelp.html) and [JSFX](https://www.reaper.fm/sdk/js/vars.php). The instrumented track has no main send. Data is collected in memory during the run, then written to the temporary folder.
-3. SciPy locates a known sequence with one 8,192-frame correlation. A single start position must predict every later sample, including transitions. The threshold is 1e-10 linear amplitude. Report initial silent frames separately. `skewFrames` is the difference between recovered source counters on the first receiver block. The seeded split test also verifies channel order. A repeated identical signal alone could hide a swap.
+3. SciPy locates a known sequence with one 8,192-frame correlation. A single start position must predict every later sample, including transitions. The source-switch check below compares against both known sequences. The threshold is 1e-10 linear amplitude. Report initial silent frames separately. `skewFrames` is the difference between recovered source counters on the first receiver block. The seeded split test also verifies channel order. A repeated identical signal alone could hide a swap.
 4. For a matching sample `s` in a producer block starting at `b`, scheduled delivery is the receiver callback time minus the producer’s scheduled first-frame timestamp minus `(s − b) / sampleRate`. Report the first frame of each received block. Render-entry delay uses the producer callback’s actual entry instead, including render-ahead. These endpoints answer different questions. No estimate of acoustic latency is made.
 5. The 47-second stress test checks one channel of each stereo pair while it adds and removes rolling capture three times. It labels transition, armed and off intervals from command start and acknowledgment times. It inspects, saves, synchronizes and checks each export against the four independent sequences. A median shift is a relative statistic. A callback’s timestamp jitter is different from a missing or repeated audio sample.
 6. The placement test opens the virtual input on a guarded test source, switches it to the disposable REAPER process, then records an unmonitored return in that same host. It inspects the item position and take offset, and stops if either is nonzero. It calibrates from seven early bursts on take one. Seven later bursts are polarity-reversed and displaced by one-third second in the stimulus. They never enter the calibration estimate. A second take repeats the test on the same open route. A single first-take profile is applied to both recordings. SciPy independently checks the trimmed files.
+
+7. The switch test keeps a direct receiver open. It alternates two independently seeded signals six times. It measures request and reply times and identifies the first callback carrying the next signal alone. Each intermediate frame is checked against silence and the sum of the two expected signals. The pilot logs report total silent and mixed frames per run. The packaged scorer also breaks them down by transition.
 
 For physical monitoring and low-buffer procedures, see the [performance guide](../../docs/performance.md).
