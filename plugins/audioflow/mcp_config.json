@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "audioflow": {
+      "command": "/bin/sh",
+      "args": ["${PLUGIN_ROOT}/launch.sh"]
+    }
+  }
+}

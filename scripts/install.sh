@@ -37,7 +37,8 @@ install -m 755 scripts/audioflow "$launcher"
 mv -f "$launcher" "$cli"
 "$cli" doctor | plutil -extract bundled raw -o - - | grep -qx true
 support="$HOME/Library/Application Support/Audioflow"
-mkdir -p "$support"
+mkdir -p "$support/skills/audioflow"
 cp dist/audioflow.mcpb "$support/"
+cp plugins/audioflow/skills/audioflow/SKILL.md "$support/skills/audioflow/SKILL.md"
 echo "Installed $app and $cli"
 echo 'Run ~/.local/bin/audioflow doctor to check your setup.'

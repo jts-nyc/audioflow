@@ -5,6 +5,7 @@ Build with macOS SDK 26 or newer. The app and MCP server use only Apple framewor
 ```sh
 swift test
 ./scripts/build.sh
+python3 scripts/plugin-test.py
 python3 scripts/mcp-test.py
 ```
 

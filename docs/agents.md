@@ -1,15 +1,34 @@
 # Connect an agent
 
-Run the Mac installer first. Choose one setup path per client.
+Run `./scripts/install.sh` on your Mac first so `~/Applications/Audioflow.app`, `~/.local/bin/audioflow`, and the shared skill at `~/Library/Application Support/Audioflow/skills/audioflow/SKILL.md` are in place.
 
-| Client | Setup |
-| --- | --- |
-| Codex | Run `codex plugin marketplace add jts-nyc/audioflow`, then `codex plugin add audioflow@audioflow-tools`. |
-| Claude Code | Run `/plugin install audioflow --marketplace jts-nyc/audioflow` inside Claude Code. |
-| Claude Desktop | Open the locally built `~/Library/Application Support/Audioflow/audioflow.mcpb` and review the extension permissions. This installs tools only. |
-| Other local MCP clients | Set the stdio command to the absolute path of `~/.local/bin/audioflow` and pass `mcp` as the only argument. |
+**Choose one setup path per client.** Do not register both a plugin and a manual MCP server entry—or copy the plugin into two auto-discovered folders—in the same client, or tools and skills may register twice.
 
-Restart the client or start a new session. Try “List the apps playing audio” or “Keep a five-minute rolling buffer of the editor for the next hour. Leave the microphone off.” The GitHub marketplaces are self-distributed. No public directory approval is implied.
+All packages below are **repository-distributed** (self-hosted from this GitHub repo). No official marketplace or directory listing is implied for any host. Every integration launches the local stdio MCP server on your Mac and never exposes audio over the network.
+
+| Client | Package / format | Setup |
+| --- | --- | --- |
+| **Claude Code** | Claude plugin (`plugins/audioflow/.claude-plugin/plugin.json`, `.mcp.json`, `skills/audioflow`) via `.claude-plugin/marketplace.json` | Run `/plugin install audioflow --marketplace jts-nyc/audioflow` inside Claude Code. |
+| **Codex** | Agent Plugins 1.0 (`plugins/audioflow/plugin.json`, `mcp.json`, `skills/audioflow`) via `.agents/plugins/marketplace.json` | Run `codex plugin marketplace add jts-nyc/audioflow`, then `codex plugin add audioflow@audioflow-tools`. |
+| **Antigravity** | Agent Plugins 1.0 (`plugin.json`, `mcp.json`) with native fallback (`mcp_config.json`) and shared `skills/audioflow` | From a local checkout, run `agy plugin install ./plugins/audioflow` (or in Antigravity App, open **Plugins → + Install from local directory...** and select `plugins/audioflow`). |
+| **Grok Build** | Claude-compatible plugin (`plugins/audioflow/.claude-plugin/plugin.json`, `.mcp.json`, `skills/audioflow`) | Run `grok plugin install jts-nyc/audioflow#plugins/audioflow` (or from a local checkout: `grok plugin install ./plugins/audioflow`). You can also register the repo marketplace with `grok plugin marketplace add jts-nyc/audioflow` and install from `/plugins`. |
+| **OpenCode** | Local MCP + shared skill config ([`integrations/opencode/opencode.json`](../integrations/opencode/opencode.json)) | Merge [`integrations/opencode/opencode.json`](../integrations/opencode/opencode.json) into `~/.config/opencode/opencode.json` (or copy it if you do not have one yet). For a one-off session without editing your config, run `OPENCODE_CONFIG=/path/to/audioflow/integrations/opencode/opencode.json opencode`. |
+| **OpenHands** *(local macOS only)* | Agent Plugins 1.0 (`plugins/audioflow/plugin.json`, `mcp.json`, `skills/audioflow`) via `.claude-plugin/marketplace.json` | Requires a **local macOS** OpenHands backend (local Agent Canvas or local SDK—not remote or containerized cloud sandboxes). Register `github:jts-nyc/audioflow` as a marketplace in local Agent Canvas, copy `plugins/audioflow` into `~/.openhands/plugins/audioflow` (not both `~/.openhands/plugins` and `~/.agents/plugins`), or load via SDK with `PluginSource(source="github:jts-nyc/audioflow", repo_path="plugins/audioflow")`. |
+| **Claude Desktop** | Local `.mcpb` extension (tools only, no bundled skill) | Open `~/Library/Application Support/Audioflow/audioflow.mcpb` and review the extension permissions. |
+| **Other local MCP clients** | Local stdio MCP server (tools only) | Set the stdio command to the absolute path of `~/.local/bin/audioflow` and pass `mcp` as the only argument. |
+
+Restart the client or start a new session. Try “List the apps playing audio” or “Keep a five-minute rolling buffer of the editor for the next hour. Leave the microphone off.”
+
+## Verify a client setup
+
+Every integration shares the same 21-tool local stdio server (`audioflow mcp`) and the same workflow skill (`plugins/audioflow/skills/audioflow/SKILL.md`).
+
+- **Engine & manifests (offline, no capture):** run `python3 scripts/plugin-test.py` and `python3 scripts/mcp-test.py "$HOME/.local/bin/audioflow" mcp`.
+- **Antigravity:** `agy plugin validate --strict ./plugins/audioflow`, then `agy plugin list` (expect 1 skill `audioflow` and 1 MCP server `audioflow`). Note: `mcp_config.json` is used only when `enable-agent-plugins-spec` is off; when on, Antigravity reads `mcp.json` instead, avoiding duplicate servers.
+- **Grok Build:** `grok plugin validate ./plugins/audioflow`, `grok plugin details audioflow`, and `grok mcp doctor` (expect 1 server `audioflow` with 21 tools discovered).
+- **OpenCode:** `opencode mcp list` (expect `audioflow connected`) and `opencode debug skill` (expect one `audioflow` skill).
+- **OpenHands (local SDK):** `Plugin.load("/path/to/audioflow/plugins/audioflow")` should report `skills: ['audioflow']` and one stdio MCP server `audioflow`; `Marketplace.load("/path/to/audioflow")` should list `audioflow` from `.claude-plugin/marketplace.json`.
+- **Codex:** `codex plugin list` (expect `audioflow@audioflow-tools` installed and enabled).
 
 ## Listening
 

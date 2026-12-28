@@ -1,0 +1,14 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "audioflow": {
+        "type": "local",
+        "command": ["{env:HOME}/.local/bin/audioflow", "mcp"]
+      }
+    }
+  },
+  "skills": [
+    "~/Library/Application Support/Audioflow/skills"
+  ]
+}

@@ -136,6 +136,6 @@ Heard a buzz about 15 seconds ago? If the relevant sources were armed, an audio-
 
 ## Optional automation
 
-Audioflow includes a JSON [command line](docs/commands.md), a local MCP server and [plugins for Codex and Claude](docs/agents.md). They use the same capture engine as the Mac window. Use the app on its own, connect an agent, or do both.
+Audioflow includes a JSON [command line](docs/commands.md), a local stdio MCP server, and [repository-distributed agent integrations](docs/agents.md) for **Claude Code**, **Codex**, **Antigravity**, **Grok Build**, **OpenCode**, and local **OpenHands** (plus a Claude Desktop `.mcpb` extension for tools only). Every integration runs locally over stdio and reuses the same Mac capture engine and workflow skill—no remote server or official marketplace approval is implied. Use the app on its own, connect an agent, or do both.
 
 [Contribute and run tests](CONTRIBUTING.md) · [Report a problem](https://github.com/jts-nyc/audioflow/issues) · [MIT license](LICENSE)
