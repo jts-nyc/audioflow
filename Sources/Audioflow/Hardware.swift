@@ -1,0 +1,218 @@
+import AppKit
+import CoreAudio
+import Foundation
+import Ring
+
+struct Device: Encodable {
+  let name: String
+  let inputChannels: Int?
+  let outputChannels: Int?
+  let sampleRateHz: Double?
+  let isAlive: Bool?
+  let isDefaultInput: Bool
+  let isDefaultOutput: Bool
+
+  // These counts describe the device from the perspective of a client application.
+  static func list() throws -> [Device] {
+    let system = AudioHardwareSystem.shared
+    let input = try? system.defaultInputDevice?.id
+    let output = try? system.defaultOutputDevice?.id
+    return try system.devices.map { device in
+      Device(
+        name: (try? device.name) ?? "(unavailable)",
+        inputChannels: try? channels(device.inputStreamConfiguration),
+        outputChannels: try? channels(device.outputStreamConfiguration),
+        sampleRateHz: try? device.nominalSampleRate,
+        isAlive: try? device.isAlive,
+        isDefaultInput: input == device.id, isDefaultOutput: output == device.id)
+    }.sorted { $0.name < $1.name }
+  }
+
+  private static func channels(_ buffers: [AudioBuffer]) -> Int {
+    buffers.reduce(0) { $0 + Int($1.mNumberChannels) }
+  }
+}
+
+struct Source: Encodable {
+  let pid: Int32
+  let name: String?
+  let bundleID: String?
+  let outputActive: Bool
+
+  static func list() throws -> [Source] {
+    try AudioHardwareSystem.shared.processes.compactMap { process -> Source? in
+      // A helper can exit between enumeration and the property reads.
+      guard let pid = try? process.pid, pid > 0,
+        let active = try? process.isRunningOutput
+      else { return nil }
+      return Source(
+        pid: pid, name: NSRunningApplication(processIdentifier: pid)?.localizedName,
+        bundleID: try? process.bundleID, outputActive: active)
+    }.sorted { $0.pid < $1.pid }
+  }
+}
+
+struct Failure: LocalizedError {
+  let message: String
+  init(_ message: String) { self.message = message }
+  var errorDescription: String? { message }
+}
+
+func checkHAL(_ result: OSStatus, _ operation: String) throws {
+  guard result == noErr else { throw Failure("\(operation) failed (Core Audio \(result))") }
+}
+
+struct Target: Codable, Equatable {
+  let pid: Int32
+  let birth: UInt64
+  let bundle: String?
+
+  static func resolve(_ pid: Int32) throws -> Target {
+    let birth = af_birth(pid)
+    guard birth != 0 else { throw Failure("PID \(pid) is unavailable. Refresh sources.") }
+    let client = try Self.client(pid)
+    return Target(pid: pid, birth: birth, bundle: try? client.bundleID)
+  }
+
+  private static func client(_ pid: Int32) throws -> AudioHardwareProcess {
+    let matches = try AudioHardwareSystem.shared.processes.filter { (try? $0.pid) == pid }
+    guard pid > 0, matches.count == 1, let process = matches.first else {
+      throw Failure(
+        "PID \(pid) has no unique Core Audio client. Start playback and refresh sources.")
+    }
+    return process
+  }
+
+  @discardableResult func verify() throws -> AudioObjectID {
+    let client = try Self.client(pid)
+    guard birth != 0, af_birth(pid) == birth, (try? client.bundleID) == bundle else {
+      throw Failure("Source changed. Refresh sources.")
+    }
+    return client.id
+  }
+}
+
+final class Tap {
+  static let routeName = "Audioflow Input"
+  static let routeUID = "io.github.jts-nyc.Audioflow.Input"
+  private let system = AudioHardwareSystem.shared
+  private var tap: AudioHardwareTap?
+  private var aggregate: AudioHardwareAggregateDevice?
+  var device: AudioHardwareDevice { aggregate! }
+
+  init(targets: [Target], publish: Bool, id: String) throws {
+    guard !targets.isEmpty else { throw Failure("Select at least one app.") }
+    let ids = try targets.map { try $0.verify() }
+    if publish, try system.devices.contains(where: { (try? $0.uid) == Self.routeUID }) {
+      throw Failure("Audioflow Input already exists. Stop that route first.")
+    }
+    let description = CATapDescription(stereoMixdownOfProcesses: ids)
+    description.name = publish ? Self.routeName : "Audioflow recording"
+    description.isPrivate = !publish
+    description.muteBehavior = .unmuted
+    guard let made = try system.makeProcessTap(description: description) else {
+      throw Failure("Could not create the app audio tap.")
+    }
+    tap = made
+    do {
+      let settings: [String: Any] = [
+        kAudioAggregateDeviceNameKey: publish ? Self.routeName : "Audioflow \(id)",
+        kAudioAggregateDeviceUIDKey: publish
+          ? Self.routeUID : "audioflow.\(id).\(UUID().uuidString)",
+        kAudioAggregateDeviceIsPrivateKey: !publish,
+        kAudioAggregateDeviceIsStackedKey: false,
+        kAudioAggregateDeviceTapListKey: [
+          [
+            kAudioSubTapUIDKey: try made.uid,
+            kAudioSubTapDriftCompensationKey: true,
+          ]
+        ],
+      ]
+      guard let created = try system.makeAggregateDevice(description: settings) else {
+        throw Failure("Could not create a Core Audio input.")
+      }
+      aggregate = created
+      for _ in 0..<40 {
+        if (try? created.inputStreamConfiguration.reduce(0, { $0 + $1.mNumberChannels })) == 2 {
+          return
+        }
+        Thread.sleep(forTimeInterval: 0.05)
+      }
+      throw Failure(
+        "The app tap did not expose a stereo input. Check System Audio Recording permissions.")
+    } catch {
+      try? close()
+      throw error
+    }
+  }
+
+  func change(to targets: [Target]) throws {
+    guard let tap, !targets.isEmpty else { throw Failure("No live tap or selected apps.") }
+    let ids = try targets.map { try $0.verify() }
+    let description = try tap.description
+    description.processes = ids
+    try tap.setDescription(description)
+    guard Set(try tap.description.processes) == Set(ids) else {
+      throw Failure("Core Audio did not confirm the new sources.")
+    }
+  }
+
+  func close() throws {
+    if let aggregate {
+      try system.destroyAggregateDevice(aggregate)
+      self.aggregate = nil
+    }
+    if let tap {
+      try system.destroyProcessTap(tap)
+      self.tap = nil
+    }
+  }
+  deinit { try? close() }
+}
+
+struct InputSpec: Codable {
+  let uid: String
+  let name: String
+  let channels: [Int]
+
+  static func select(name: String?, channels: [Int]) throws -> InputSpec {
+    let system = AudioHardwareSystem.shared
+    let device: AudioHardwareDevice
+    if let name {
+      let matches = try system.devices.filter { (try? $0.name) == name }
+      guard matches.count == 1 else { throw Failure("Expected one exact input device name.") }
+      device = matches[0]
+    } else {
+      guard let mic = try system.defaultInputDevice else {
+        throw Failure("No default input available.")
+      }
+      device = mic
+    }
+    let count = try device.inputStreamConfiguration.reduce(0) { $0 + Int($1.mNumberChannels) }
+    guard count > 0 else { throw Failure("Device has no input channels.") }
+    return try InputSpec(
+      uid: device.uid, name: device.name,
+      channels: channelSelection(channels, available: count))
+  }
+
+  static func channelSelection(_ channels: [Int], available: Int) throws -> [Int] {
+    guard available > 0, !channels.isEmpty || available <= 2 else {
+      throw Failure("For multi-input devices select channels explicitly with --channel.")
+    }
+    let selected = channels.isEmpty ? Array(1...available) : channels
+    guard selected.count <= 8, Set(selected).count == selected.count,
+      selected.allSatisfy({ $0 > 0 && $0 <= available })
+    else {
+      throw Failure("Choose up to eight distinct input channels within the device range.")
+    }
+    return selected
+  }
+
+  func pinnedDevice() throws -> AudioHardwareDevice {
+    guard
+      let device = try AudioHardwareSystem.shared.devices.first(where: { (try? $0.uid) == uid }),
+      try device.isAlive
+    else { throw Failure("The selected input disconnected.") }
+    return device
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "audioflow-tools",
+  "interface": {"displayName": "Audioflow"},
+  "plugins": [{
+    "name": "audioflow",
+    "source": {"source": "local", "path": "./plugins/audioflow"},
+    "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+    "category": "Creativity"
+  }]
+}

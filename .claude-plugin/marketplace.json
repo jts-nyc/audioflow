@@ -1,0 +1,10 @@
+{
+  "name": "audioflow-tools",
+  "owner": {"name": "jts-nyc"},
+  "metadata": {"description": "Local audio recording, routing and transcription for Mac."},
+  "plugins": [{
+    "name": "audioflow",
+    "source": "./plugins/audioflow",
+    "description": "Capture, route and transcribe audio locally on macOS."
+  }]
+}

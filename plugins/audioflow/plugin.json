@@ -1,0 +1,23 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "audioflow",
+  "version": "0.1.0",
+  "description": "Capture, route and transcribe audio locally on macOS.",
+  "author": {"name": "jts-nyc"},
+  "repository": "https://github.com/jts-nyc/audioflow",
+  "license": "MIT",
+  "extensions": {
+    "com.openai": {
+      "requires_local_executor": true,
+      "interface": {
+        "displayName": "Audioflow",
+        "shortDescription": "Local audio tools for Mac",
+        "longDescription": "Select app audio, capture separate WAV tracks, save a rolling buffer, publish a virtual input and transcribe meetings on your Mac. Requires the Audioflow Mac app.",
+        "category": "Creativity",
+        "logo": "./assets/audioflow.svg",
+        "composerIcon": "./assets/audioflow.svg",
+        "defaultPrompt": ["Check which apps are playing audio on my Mac."]
+      }
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "manifest_version": "0.3",
+  "name": "audioflow",
+  "version": "0.1.0",
+  "description": "Local audio capture and routing. Requires the Audioflow Mac app.",
+  "author": {"name": "jts-nyc"},
+  "server": {
+    "type": "binary",
+    "entry_point": "launch.sh",
+    "mcp_config": {"command": "/bin/sh", "args": ["${__dirname}/launch.sh"]}
+  },
+  "compatibility": {"platforms": ["darwin"]},
+  "license": "MIT"
+}

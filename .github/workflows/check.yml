@@ -1,0 +1,19 @@
+name: Mac build and tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: swift test
+      - run: ./scripts/build.sh
+      - run: python3 scripts/mcp-test.py
+      - run: unzip -t dist/audioflow.mcpb

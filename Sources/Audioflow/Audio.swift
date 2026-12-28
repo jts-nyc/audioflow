@@ -1,0 +1,251 @@
+import AVFoundation
+import CoreAudio
+import Foundation
+import Ring
+
+struct Report: Codable {
+  let seconds: Double
+  let sampleRate: Double
+  let peaks: [Float]
+  let fullScaleSamples: [Int]
+  let silentChannels: [Int]
+  let droppedFrames: UInt64
+
+  static func analyze(_ url: URL, dropped: UInt64 = 0) throws -> Report {
+    let file = try AVAudioFile(forReading: url)
+    let format = file.processingFormat
+    let count = Int(format.channelCount)
+    guard count > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8192),
+      let data = buffer.floatChannelData
+    else { throw Failure("Unsupported audio format.") }
+    var peaks = [Float](repeating: 0, count: count)
+    var clipped = [Int](repeating: 0, count: count)
+    var frames = 0
+    while file.framePosition < file.length {
+      try file.read(into: buffer)
+      if buffer.frameLength == 0 { break }
+      frames += Int(buffer.frameLength)
+      for ch in 0..<count {
+        var peak = peaks[ch]
+        var clips = 0
+        for i in 0..<Int(buffer.frameLength) {
+          let v = abs(data[ch][i])
+          guard v.isFinite else { throw Failure("Non-finite sample in audio file.") }
+          peak = max(v, peak)
+          if v >= 1 { clips += 1 }
+        }
+        peaks[ch] = peak
+        clipped[ch] += clips
+      }
+    }
+    guard frames > 0 else {
+      throw Failure("No audio frames received. Check permissions and playback.")
+    }
+    return Report(
+      seconds: Double(frames) / format.sampleRate, sampleRate: format.sampleRate,
+      peaks: peaks, fullScaleSamples: clipped,
+      silentChannels: peaks.indices.filter { peaks[$0] < 0.00001 }.map { $0 + 1 },
+      droppedFrames: dropped)
+  }
+}
+
+// Each block becomes immutable after delivery. A save holds references to the
+// selected blocks while the producer continues evicting older ones.
+struct History {
+  let capacity: Int
+  private var blocks = [ArraySlice<Float>]()
+  private var head = 0
+  private(set) var count = 0
+  init(capacity: Int) { self.capacity = capacity }
+
+  mutating func append(_ chunk: ArraySlice<Float>) {
+    let block = Array(chunk.suffix(capacity))
+    blocks.append(block[...])
+    count += block.count
+    while count > capacity {
+      let trim = min(count - capacity, blocks[head].count)
+      count -= trim
+      blocks[head] = blocks[head].dropFirst(trim)
+      if blocks[head].isEmpty {
+        blocks[head] = []
+        head += 1
+      }
+    }
+    if head > 1024 {
+      blocks.removeFirst(head)
+      head = 0
+    }
+  }
+  var ordered: [ArraySlice<Float>] { Array(blocks[head...]) }
+}
+
+struct Snapshot {
+  let file: String
+  let rate: Double
+  let channels: Int
+  let blocks: [ArraySlice<Float>]
+  let offset: Double
+  let dropped: UInt64
+
+  func write(to folder: URL) throws -> Track {
+    let url = folder.appendingPathComponent(file)
+    let writer = try Writer(url: url, rate: rate, channels: channels)
+    for chunk in blocks { try writer.write(chunk) }
+    writer.close()
+    return Track(file: file, offset: offset, report: try Report.analyze(url, dropped: dropped))
+  }
+}
+
+struct Track: Codable {
+  let file: String
+  let offset: Double
+  let report: Report
+}
+
+final class Writer {
+  let format: AVAudioFormat
+  private let file: AVAudioFile
+  init(url: URL, rate: Double, channels: Int) throws {
+    guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: UInt32(channels))
+    else {
+      throw Failure("Invalid sample rate or channel count.")
+    }
+    self.format = format
+    var settings = format.settings
+    settings[AVLinearPCMIsNonInterleaved] = false
+    file = try AVAudioFile(forWriting: url, settings: settings)
+  }
+
+  func close() { file.close() }
+
+  func write(_ samples: ArraySlice<Float>) throws {
+    let channels = Int(format.channelCount)
+    let frames = samples.count / channels
+    guard frames > 0 else { return }
+    guard let block = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: UInt32(frames)),
+      let data = block.floatChannelData
+    else { throw Failure("Cannot allocate audio buffer.") }
+    block.frameLength = UInt32(frames)
+    for channel in 0..<channels {
+      for i in 0..<frames {
+        data[channel][i] = samples[samples.startIndex + i * channels + channel]
+      }
+    }
+    try file.write(from: block)
+  }
+}
+
+final class TrackInput {
+  let device: AudioHardwareDevice
+  let rate: Double
+  let channels: Int
+  let url: URL
+  private let ring: OpaquePointer
+  private var callback: AudioDeviceIOProcID?
+  private var scratch: [Float]
+  private var writer: Writer?
+  private var history: History?
+  private var totalFrames = 0
+  private(set) var peak: Float = 0
+
+  init(_ device: AudioHardwareDevice, url: URL, buffer: Int, seconds: Int, selection: [Int] = [])
+    throws
+  {
+    self.device = device
+    self.url = url
+    let streams = try device.streams.filter { try $0.direction == .input }.map {
+      try $0.virtualFormat
+    }
+    let rate = try device.nominalSampleRate
+    let available = streams.reduce(0) { $0 + Int($1.mChannelsPerFrame) }
+    let channels = selection.isEmpty ? available : selection.count
+    guard selection.allSatisfy({ $0 > 0 && $0 <= available }) else {
+      throw Failure("Input channel no longer available.")
+    }
+    guard rate >= 8000, rate <= 192000, (1...8).contains(channels),
+      streams.allSatisfy({
+        $0.mFormatID == kAudioFormatLinearPCM && $0.mBitsPerChannel == 32
+          && $0.mFormatFlags & kAudioFormatFlagIsFloat != 0 && $0.mSampleRate == rate
+      })
+    else {
+      throw Failure("Input must supply 1–8 channels of Float32 PCM at 8–192 kHz.")
+    }
+    let bytes = Int(rate) * channels * 4
+    guard bytes * (buffer > 0 ? buffer : seconds) < 4_200_000_000 else {
+      throw Failure("Recording exceeds WAV size limit. Shorten the session.")
+    }
+    if buffer > 0 {
+      guard buffer * bytes <= 512_000_000 else { throw Failure("Reduce the rolling window size.") }
+      history = History(capacity: buffer * bytes / 4)
+    } else {
+      writer = try Writer(url: url, rate: rate, channels: channels)
+    }
+    self.rate = rate
+    self.channels = channels
+    scratch = Array(repeating: 0, count: 8192 * channels)
+    guard let r = af_create(UInt32(channels), UInt32(rate * 2)) else {
+      throw Failure("Allocation failed.")
+    }
+    if !selection.isEmpty { af_select(r, UInt32(available), selection.map { UInt32($0 - 1) }) }
+    ring = r
+  }
+
+  func start() throws {
+    try checkHAL(af_attach(device.id, ring, &callback), "Attach input")
+    try checkHAL(AudioDeviceStart(device.id, callback), "Start audio")
+  }
+
+  func stop() {
+    if let callback {
+      AudioDeviceStop(device.id, callback)
+      AudioDeviceDestroyIOProcID(device.id, callback)
+      self.callback = nil
+    }
+  }
+
+  func drain() throws {
+    peak = 0
+    // Bound each run-loop pass even if the producer outpaces disk I/O.
+    for _ in 0...Int(rate * 2 / 8192) {
+      let frames = Int(af_read(ring, &scratch, 8192))
+      if frames == 0 { break }
+      totalFrames += frames
+      let chunk = scratch.prefix(frames * channels)
+      peak = chunk.reduce(peak) { max($0, abs($1)) }
+      if history != nil { history?.append(chunk) } else { try writer?.write(chunk) }
+    }
+  }
+
+  private func offset(_ start: UInt64) -> Double {
+    let origin = af_origin(ring)
+    return origin > start ? AVAudioTime.seconds(forHostTime: origin - start) : 0
+  }
+
+  func snapshot(start: UInt64) throws -> Snapshot {
+    guard let history, history.count > 0 else { throw Failure("No frames buffered yet.") }
+    let skipped = totalFrames - history.count / channels
+    return Snapshot(
+      file: url.lastPathComponent, rate: rate, channels: channels,
+      blocks: history.ordered, offset: offset(start) + Double(skipped) / rate,
+      dropped: af_drops(ring))
+  }
+
+  func finish(start: UInt64) throws -> Track? {
+    stop()
+    try drain()
+    guard history == nil else {
+      history = nil
+      return nil
+    }
+    writer?.close()
+    writer = nil
+    return Track(
+      file: url.lastPathComponent, offset: offset(start),
+      report: try Report.analyze(url, dropped: af_drops(ring)))
+  }
+
+  deinit {
+    stop()
+    af_destroy(ring)
+  }
+}
