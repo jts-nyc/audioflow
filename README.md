@@ -1,103 +1,103 @@
-<img src="plugins/audioflow/.claude-plugin/icon.png" alt="" width="72" align="right">
+<p align="center"><img src="plugins/audioflow/.claude-plugin/icon.png" width="96" alt="Audioflow"></p>
 
-# Audioflow
+<h1 align="center">Audioflow</h1>
+<p align="center"><strong>Route sound between Mac apps. Save what you just heard. Take meeting notes locally.</strong></p>
 
-Record selected Mac apps, save the moment you just heard, or turn an app into a stereo input for a DAW. Use the command line or ask a local AI agent. Capture runs on your Mac and keeps working when you close the chat.
+<p align="center">
+  <a href="#install"><b>Install</b></a> &nbsp; · &nbsp;
+  <a href="#meeting-notes">Meeting notes</a> &nbsp; · &nbsp;
+  <a href="#rolling-buffer">Rolling buffer</a> &nbsp; · &nbsp;
+  <a href="docs/commands.md">CLI</a> &nbsp; · &nbsp;
+  <a href="docs/agents.md">Agent plugins</a>
+</p>
 
-**0.1.0 · Source preview · MIT**
-Native Swift and Core Audio. No external audio driver, recording app, hosted service or AI account required.
+<p align="center">
+  <img alt="macOS 15+" src="https://img.shields.io/badge/macOS-15%2B-292a23?style=flat-square">
+  <img alt="Version 0.2.0" src="https://img.shields.io/badge/preview-0.2.0-b5decc?style=flat-square">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-f37420?style=flat-square"></a>
+</p>
 
-## Get started
+![Audioflow routing two apps to separate stereo pairs in a named virtual device](docs/images/route.png)
 
-Build with Xcode 26 or newer, or matching Command Line Tools. The engine targets macOS 15+. Local speech recognition requires macOS 26+, supported hardware and an installed language model. Live audio has been tested on an Apple silicon Mac running macOS 27.
+Audioflow is a native Mac app for managing sound. Use it to bring a browser into a recording session, catch an unexpected idea during rehearsal, or turn a lecture into searchable notes. No subscription, meeting bot, coding agent or third-party audio driver is required.
+
+## Install
+
+**This preview builds on your Mac.** Building requires the macOS 26 SDK or newer, included with Xcode 26 or matching Command Line Tools. The built app targets macOS 15 and later. On-device transcription needs a supported Mac running macOS 26 or later. Live audio has been tested on Apple silicon with macOS 27.
+
+1. [Download the source ZIP](https://github.com/jts-nyc/audioflow/archive/refs/heads/main.zip) and unzip it.
+2. Open **Install Audioflow.command** in the extracted folder. If you need Apple's developer tools, install them when prompted, then run the installer again.
+3. The installer opens **Audioflow**. To reopen it, use Spotlight or Finder → Go → Go to Folder and enter `~/Applications`. Nothing records on launch.
+
+The build is locally signed. There is no Developer ID notarized download yet. If macOS blocks the downloaded command, review the source and use the Terminal build instructions below.
+
+<details>
+<summary>Build from GitHub</summary>
 
 ```sh
 git clone https://github.com/jts-nyc/audioflow.git
 cd audioflow
 ./scripts/install.sh
-export PATH="$HOME/.local/bin:$PATH"
-audioflow doctor
-audioflow sources
+open ~/Applications/Audioflow.app
 ```
 
-The installer builds and locally signs the app in `~/Applications` and creates a launcher at `~/.local/bin/audioflow`. It leaves shell profiles and agent settings alone. Launch sessions from the CLI or a connected agent. The app supplies a menu-bar control while armed. It has no standalone editor window.
+The installer also puts a launcher at `~/.local/bin/audioflow`. It leaves your shell and agent settings alone. To update, stop your sessions, quit the app, pull the latest source and run the installer again.
 
-**Nothing is armed on install or connection.** Start playback to find the right process ID (PID). Replace the example numbers below with IDs from `sources`. Some browsers and DAWs send several tabs or tracks to the same audio process. A PID selects that process's mix.
+</details>
 
-## Keep the last five minutes
+## Virtual devices
 
-```sh
-audioflow start --pid 1234 --seconds 3600 --buffer 300
-audioflow active
-```
+Choose **+** next to **Virtual Devices** and give the input a name. Start playback in a source app, choose **Add source**, then **Start routing**. Pick the new name as the microphone or input in the receiving app.
 
-Save from the menu bar or use the session UUID that `start` returned.
+- **Stereo mix** combines app audio on one pair. Change apps while the receiving app stays connected.
+- **Separate pairs** gives each app its own left and right channels. Use this for multitrack work.
+- **Hardware inputs** occupy separate channels before the app channels. Routing includes every input channel on the selected device, up to eight. To capture just a few, use Recorder, Rolling Buffer or Meeting Notes instead.
 
-```sh
-audioflow save SESSION_ID
-audioflow stop SESSION_ID
-```
+A virtual device is available to other Mac apps only while its route is running. Its setup is saved for next time. Keep playback on your normal output and avoid monitoring the same signal twice. App selection follows audio processes. Browsers may combine tabs, and protected audio may be silent.
 
-**Save** writes the available window to a new take and returns its own UUID. The original session keeps buffering. Save as often as needed. **Stop** or timeout discards the remaining unsaved audio. Audioflow cannot recover anything heard before arming.
+## Meeting notes
 
-The buffer holds uncompressed samples in memory. Five minutes of stereo at 48 kHz uses about 115 MB per source, plus bookkeeping and any blocks still being saved. `status` shows the target sample storage in `bufferBytes`. No transcription or model runs while buffering.
+![Meeting Notes set to transcribe app and microphone audio without keeping a recording](docs/images/meeting.png)
 
-## Record separate tracks
+1. Choose the call app for the people you hear. Add your microphone if you want your own voice included. Get everyone's permission first.
+2. Choose a language. **Download language** appears if Apple Speech needs the on-device model. No separate Whisper installation is required.
+3. Leave **Keep meeting audio** off for text only, or turn it on for a separate **M4A** per source. Choose a folder and naming style, then start transcription.
+4. **Stop** and open the saved session in **Library** for text, WebVTT captions and JSON. Labels indicate the source, not individual speakers on a shared track.
 
-```sh
-# One app, headphones unchanged
-audioflow start --pid 1234 --seconds 30
+**Summarize on Mac** uses Apple Intelligence where available. **Copy prompt & transcript** prepares text for Gemini or another assistant. Nothing is uploaded by that button. Review the contents before pasting them into a service. You can also import an existing audio file without playing it aloud.
 
-# Call audio and the default input, after participant consent
-audioflow start --pid 1234 --mic --seconds 1800
+<details>
+<summary>See the transcript and summary in the Library</summary>
 
-# Two apps and just channels 3 and 4 of one interface
-audioflow devices
-audioflow start --pid 1234 --pid 5678 --input "Interface name" --channel 3 --channel 4 --seconds 600
-```
+![A meeting with a summary and time references in the Audioflow Library](docs/images/library.png)
 
-Each app gets its own stereo Float32 WAV. Selected hardware channels share one additional WAV in the requested order. The Mac asks you to confirm hardware capture. A device with more than two inputs requires explicit channel selection. If an input disconnects, Audioflow stops instead of switching to another microphone.
+</details>
 
-Use `audioflow status SESSION_ID` to check the phase, output folder, timing offsets and per-channel quality report. `audioflow stop SESSION_ID` ends a normal recording early and finalizes its files. Check an existing audio file with `audioflow check /path/to/take.wav`.
+## Rolling buffer
 
-## Expose an app as a DAW input
+![An armed five-minute rolling buffer with two selected sources in dark mode](docs/images/buffer.png)
 
-```sh
-audioflow route --pid 1234 --seconds 900
-audioflow switch SESSION_ID --pid 5678
-audioflow stop SESSION_ID
-```
+Choose your sources, select a window from 15 seconds to 10 minutes and click **Arm buffer**. Save the most recent audio from the window or menu bar. Each save makes a new take while the buffer keeps running. Stop or timeout discards only the unsaved history. You cannot recover audio from before arming.
 
-Select **Audioflow Input** in the receiving app. It is a public, temporary stereo device available to other apps on the Mac. Switch changes the source behind the same input. Keep output on your audio interface or headphones. Disable duplicate monitoring if you hear an echo. Audioflow leaves system defaults and DAW tracks alone.
+The buffer holds uncompressed audio in memory. At 48 kHz, five minutes of stereo uses about 115 MB per source plus overhead. The limit is 512 MB per source. No speech analysis runs while buffering.
 
-## Transcribe and summarize
+## Recorder and library
 
-```sh
-audioflow install-model en-US
-audioflow meeting TAKE_ID --locale en-US
-audioflow transcribe /path/to/interview.wav --locale en-US
-```
+**Recorder** writes a Float32 WAV per app plus one WAV for selected hardware channels. Use up to four app processes and one hardware input per session. Choose channels explicitly on multichannel devices. Set a time limit of up to two hours. Long or high-rate WAVs must also fit the per-file size limit.
 
-These commands use Apple's on-device speech framework. The first command can download a language model. The others write timestamped text, WebVTT and JSON locally. For a rolling save, use the saved take ID. The agent skill can turn approved transcript text into a summary with decisions, owners, deadlines and timestamps. Labels identify tracks. Several people on one call track share a label. Automatic voice identification and calendar lookup are outside this release.
+**Library** opens saved files and shows signal warnings. Each workflow remembers its folder and naming preferences. Audioflow adds a number to duplicate names. The default folder is `~/Music/Audioflow`. Session metadata lives in `~/Library/Application Support/Audioflow`.
 
-## Connect an agent
+## Privacy and control
 
-Run the Mac installer first. Choose one setup path per client.
+- macOS may ask for system audio recording or microphone permission. A hardware input also requires confirmation inside Audioflow. Sessions stop if the selected device disconnects.
+- The menu bar shows active sessions. Closing the main window leaves those sessions running until stopped or timed out.
+- Hardware nicknames apply within Audioflow. Virtual device names appear in other apps. System defaults stay unchanged.
+- Local files stay in the folder you select. A cloud-synced folder follows that provider's settings. Desktop sessions are hidden from the bundled agent tools by default.
 
-| Client | Setup |
-| --- | --- |
-| Codex | Run `codex plugin marketplace add jts-nyc/audioflow`, then `codex plugin add audioflow@audioflow-tools`. |
-| Claude Code | Run `/plugin install audioflow --marketplace jts-nyc/audioflow` inside Claude Code. |
-| Claude Desktop | Open the locally built `dist/audioflow.mcpb` and review the extension permissions. This installs tools only. |
-| Other local MCP clients | Set the stdio command to the absolute path of `~/.local/bin/audioflow` and pass `mcp` as the only argument. |
+Audioflow uses Apple’s [Core Audio process taps](https://developer.apple.com/documentation/coreaudio/capturing-system-audio-with-core-audio-taps) and [on-device speech recognition](https://developer.apple.com/videos/play/wwdc2025/277/). Screenshots show sample sessions.
 
-Restart the client or start a new session. Try “List the apps playing audio” or “Keep a five-minute rolling buffer of the editor for the next hour. Leave the microphone off.” The GitHub marketplaces are self-distributed. No public directory approval is implied.
+## Optional automation
 
-## Privacy and limits
+Audioflow includes a JSON [command line](docs/commands.md), a local MCP server and [plugins for Codex and Claude](docs/agents.md). They use the same capture engine as the Mac window. Use the app on its own, connect an agent, or do both.
 
-- macOS may request system audio recording permission on first use. Hardware capture also requires microphone permission. Locally signing a new build may trigger new prompts.
-- Record only with permission. The agent tools can start, save and stop sessions. Keep them enabled only in clients you trust. Local audio stays on disk or in the armed buffer. Asking an agent to read a transcript shares that text with the agent and potentially its model provider.
-- Files and session metadata live under `~/Library/Application Support/Audioflow`. They remain until you remove them. Running sessions continue independently of the chat until stopped or timed out.
-- Up to four app PIDs and one hardware device per recording, up to eight selected hardware channels, two hours per session and 600 seconds of history. File and memory limits also apply. Test protected content, audio helpers and your interface before a critical take.
-
-[Commands and limitations](docs/commands.md) · [Development and tests](CONTRIBUTING.md) · [MIT license](LICENSE)
+[Contribute and run tests](CONTRIBUTING.md) · [Report a problem](https://github.com/jts-nyc/audioflow/issues) · [MIT license](LICENSE)

@@ -4,6 +4,10 @@ import Foundation
 import Ring
 
 struct Device: Encodable {
+  var uid: String = ""
+  enum CodingKeys: String, CodingKey {
+    case name, inputChannels, outputChannels, sampleRateHz, isAlive, isDefaultInput, isDefaultOutput
+  }
   let name: String
   let inputChannels: Int?
   let outputChannels: Int?
@@ -19,7 +23,7 @@ struct Device: Encodable {
     let output = try? system.defaultOutputDevice?.id
     return try system.devices.map { device in
       Device(
-        name: (try? device.name) ?? "(unavailable)",
+        uid: (try? device.uid) ?? "", name: (try? device.name) ?? "(unavailable)",
         inputChannels: try? channels(device.inputStreamConfiguration),
         outputChannels: try? channels(device.outputStreamConfiguration),
         sampleRateHz: try? device.nominalSampleRate,
@@ -96,50 +100,68 @@ final class Tap {
   static let routeName = "Audioflow Input"
   static let routeUID = "io.github.jts-nyc.Audioflow.Input"
   private let system = AudioHardwareSystem.shared
-  private var tap: AudioHardwareTap?
+  private var taps = [AudioHardwareTap]()
   private var aggregate: AudioHardwareAggregateDevice?
   var device: AudioHardwareDevice { aggregate! }
 
-  init(targets: [Target], publish: Bool, id: String) throws {
-    guard !targets.isEmpty else { throw Failure("Select at least one app.") }
+  init(
+    targets: [Target], publish: Bool, id: String, plan: RoutePlan? = nil,
+    hardware: InputSpec? = nil
+  ) throws {
+    guard !targets.isEmpty || hardware != nil else { throw Failure("Choose at least one source.") }
     let ids = try targets.map { try $0.verify() }
-    if publish, try system.devices.contains(where: { (try? $0.uid) == Self.routeUID }) {
-      throw Failure("Audioflow Input already exists. Stop that route first.")
+    let name = publish ? (plan?.name ?? Self.routeName) : "Audioflow \(id)"
+    let uid = publish ? (plan?.uid ?? Self.routeUID) : "audioflow.\(id).\(UUID().uuidString)"
+    if publish,
+      try system.devices.contains(where: { (try? $0.uid) == uid || (try? $0.name) == name })
+    {
+      throw Failure("\(name) is already in use. Stop it or choose a different name.")
     }
-    let description = CATapDescription(stereoMixdownOfProcesses: ids)
-    description.name = publish ? Self.routeName : "Audioflow recording"
-    description.isPrivate = !publish
-    description.muteBehavior = .unmuted
-    guard let made = try system.makeProcessTap(description: description) else {
-      throw Failure("Could not create the app audio tap.")
-    }
-    tap = made
     do {
-      let settings: [String: Any] = [
-        kAudioAggregateDeviceNameKey: publish ? Self.routeName : "Audioflow \(id)",
-        kAudioAggregateDeviceUIDKey: publish
-          ? Self.routeUID : "audioflow.\(id).\(UUID().uuidString)",
+      let groups = plan?.split == true ? ids.map { [$0] } : (ids.isEmpty ? [] : [ids])
+      for group in groups {
+        let description = CATapDescription(stereoMixdownOfProcesses: group)
+        description.name = name
+        description.isPrivate = !publish
+        description.muteBehavior = .unmuted
+        guard let made = try system.makeProcessTap(description: description) else {
+          throw Failure("Could not create the app audio tap.")
+        }
+        taps.append(made)
+      }
+      var settings: [String: Any] = [
+        kAudioAggregateDeviceNameKey: name,
+        kAudioAggregateDeviceUIDKey: uid,
         kAudioAggregateDeviceIsPrivateKey: !publish,
         kAudioAggregateDeviceIsStackedKey: false,
-        kAudioAggregateDeviceTapListKey: [
-          [
-            kAudioSubTapUIDKey: try made.uid,
-            kAudioSubTapDriftCompensationKey: true,
-          ]
-        ],
+        kAudioAggregateDeviceTapListKey: try taps.map { tap -> [String: Any] in
+          [kAudioSubTapUIDKey: try tap.uid, kAudioSubTapDriftCompensationKey: true]
+        },
       ]
+      var expected = groups.count * 2
+      if let hardware {
+        let device = try hardware.pinnedDevice()
+        let count = try device.inputStreamConfiguration.reduce(0) { $0 + Int($1.mNumberChannels) }
+        guard count > 0, hardware.channels == Array(1...count) else {
+          throw Failure("Routing requires all input channels of the selected device.")
+        }
+        expected += count
+        settings[kAudioAggregateDeviceMainSubDeviceKey] = hardware.uid
+        settings[kAudioAggregateDeviceSubDeviceListKey] = [[kAudioSubDeviceUIDKey: hardware.uid]]
+      }
       guard let created = try system.makeAggregateDevice(description: settings) else {
         throw Failure("Could not create a Core Audio input.")
       }
       aggregate = created
       for _ in 0..<40 {
-        if (try? created.inputStreamConfiguration.reduce(0, { $0 + $1.mNumberChannels })) == 2 {
+        if (try? created.inputStreamConfiguration.reduce(0, { $0 + Int($1.mNumberChannels) }))
+          == expected
+        {
           return
         }
         Thread.sleep(forTimeInterval: 0.05)
       }
-      throw Failure(
-        "The app tap did not expose a stereo input. Check System Audio Recording permissions.")
+      throw Failure("The new input did not expose the requested channels. Check audio permissions.")
     } catch {
       try? close()
       throw error
@@ -147,7 +169,9 @@ final class Tap {
   }
 
   func change(to targets: [Target]) throws {
-    guard let tap, !targets.isEmpty else { throw Failure("No live tap or selected apps.") }
+    guard taps.count == 1, let tap = taps.first, !targets.isEmpty else {
+      throw Failure("No live tap or selected apps.")
+    }
     let ids = try targets.map { try $0.verify() }
     let description = try tap.description
     description.processes = ids
@@ -162,9 +186,9 @@ final class Tap {
       try system.destroyAggregateDevice(aggregate)
       self.aggregate = nil
     }
-    if let tap {
+    while let tap = taps.last {
       try system.destroyProcessTap(tap)
-      self.tap = nil
+      taps.removeLast()
     }
   }
   deinit { try? close() }
@@ -175,10 +199,15 @@ struct InputSpec: Codable {
   let name: String
   let channels: [Int]
 
-  static func select(name: String?, channels: [Int]) throws -> InputSpec {
+  static func select(name: String?, channels: [Int], uid: String? = nil) throws -> InputSpec {
     let system = AudioHardwareSystem.shared
     let device: AudioHardwareDevice
-    if let name {
+    if let uid {
+      guard !uid.isEmpty, let selected = try system.device(forUID: uid), try selected.isAlive else {
+        throw Failure("The selected input is no longer connected.")
+      }
+      device = selected
+    } else if let name {
       let matches = try system.devices.filter { (try? $0.name) == name }
       guard matches.count == 1 else { throw Failure("Expected one exact input device name.") }
       device = matches[0]

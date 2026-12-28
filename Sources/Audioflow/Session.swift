@@ -10,7 +10,32 @@ struct Job: Codable {
   let routing: Bool
   var targets: [Target]
   let input: InputSpec?
+  var desktop: DesktopPlan?
+  var destination: URL?
+  var mediaFolder: URL { destination ?? folder }
+  var routeName: String { desktop?.route?.name ?? Tap.routeName }
+  var visibleToAgents: Bool { desktop?.allowAgents ?? true }
+  var createdAt: Date? = Date()
   var parentID: UUID?
+  var ownsDestination: Bool {
+    guard let destination else { return true }
+    return (try? Data(contentsOf: destination.appendingPathComponent(".audioflow-id")))
+      == Data(id.uuidString.utf8)
+  }
+  func checkedMediaFolder() throws -> URL {
+    guard ownsDestination else {
+      throw Failure("The original save folder has moved or been replaced.")
+    }
+    return mediaFolder
+  }
+  var unclaimed: Bool {
+    guard phase == .starting, worker == nil, let createdAt, -createdAt.timeIntervalSinceNow > 30
+    else { return false }
+    let fd = open(folder.appendingPathComponent("worker.lock").path, O_RDONLY)
+    guard fd >= 0 else { return errno == ENOENT }
+    defer { close(fd) }
+    return flock(fd, LOCK_EX | LOCK_NB) == 0
+  }
   var latestSave: UUID?
   var warning: String?
   let seconds: Int
@@ -19,6 +44,7 @@ struct Job: Codable {
   var worker: Int32?
   var workerBirth: UInt64?
   var bufferBytes: Int?
+  var peaks: [Float]?
   var began: Date?
   var tracks = [Track]()
   var error: String?
@@ -42,11 +68,23 @@ struct Job: Codable {
     guard var job = try? JSONDecoder().decode(Job.self, from: Data(contentsOf: url)),
       job.id == uuid
     else { throw Failure("Unknown session.") }
+    if job.unclaimed {
+      job.phase = .failed
+      job.error = "Audioflow did not start. Try again."
+    }
     if job.active, let pid = job.worker, let birth = job.workerBirth, af_birth(pid) != birth {
       job.phase = .failed
       job.error = "Worker exited unexpectedly. Check the session folder for partial audio."
     }
     return job
+  }
+
+  static func history() throws -> [Job] {
+    guard FileManager.default.fileExists(atPath: root.path) else { return [] }
+    return try FileManager.default.contentsOfDirectory(atPath: root.path).compactMap {
+      try? load($0)
+    }
+    .sorted { ($0.began ?? .distantPast) > ($1.began ?? .distantPast) }
   }
 
   static func activeJobs() throws -> [Job] {
@@ -70,17 +108,21 @@ struct Job: Codable {
 
   static func launch(
     pids: [Int32], mic: Bool, seconds: Int, buffer: Int, routing: Bool, device: String?,
-    channels: [Int]
+    channels: [Int], desktop: DesktopPlan? = nil, inputUID: String? = nil
   ) throws -> Job {
     guard !(mic && device != nil), channels.isEmpty || mic || device != nil else {
       throw Failure("Choose either --mic or --input NAME when selecting channels.")
     }
     let needsInput = mic || device != nil
-    try validate(pids: pids, mic: needsInput, seconds: seconds, buffer: buffer, routing: routing)
-    let job = Job(
+    try validate(
+      pids: pids, mic: needsInput, seconds: seconds, buffer: buffer,
+      routing: routing && desktop?.route == nil)
+    var job = Job(
       id: UUID(), routing: routing, targets: try pids.map(Target.resolve),
-      input: needsInput ? try InputSpec.select(name: device, channels: channels) : nil,
+      input: needsInput
+        ? try InputSpec.select(name: device, channels: channels, uid: inputUID) : nil,
       seconds: seconds, bufferSeconds: buffer)
+    job.desktop = desktop
     guard let executable = Bundle.main.executableURL,
       Bundle.main.object(forInfoDictionaryKey: "NSAudioCaptureUsageDescription") != nil
     else {
@@ -118,7 +160,9 @@ struct Job: Codable {
   func request(_ verb: String, targets: [Target] = []) throws -> Job {
     guard phase == .live || phase == .starting else { throw Failure("Session is not active.") }
     if verb == "switch" {
-      guard routing, phase == .live, !targets.isEmpty else {
+      guard routing, desktop?.route?.split != true, !self.targets.isEmpty, phase == .live,
+        !targets.isEmpty
+      else {
         throw Failure("Expected an active route.")
       }
     } else if verb == "save" {
@@ -158,21 +202,51 @@ private final class Indicator: NSObject {
     }
     add(
       job.routing
-        ? "Audioflow Input • Public" : "Audioflow • " + String(job.id.uuidString.prefix(8)))
+        ? job.routeName + " • Public" : job.desktop?.workspace.title ?? "Audioflow")
+    add("Open Audioflow", #selector(reopen))
     menu.addItem(meter)
     menu.addItem(.separator())
-    if job.bufferSeconds > 0 { add("Save last \(job.bufferSeconds)s", #selector(save)) }
-    add(job.bufferSeconds > 0 ? "Discard unsaved audio and stop" : "Stop", #selector(stop))
+    if job.bufferSeconds > 0 {
+      add("Save last " + timeLabel(job.bufferSeconds), #selector(save))
+      menu.addItem(.separator())
+      let discard = NSMenuItem(title: "Stop buffering", action: nil, keyEquivalent: "")
+      let submenu = NSMenu()
+      let confirm = NSMenuItem(
+        title: "Discard unsaved audio and stop", action: #selector(stop), keyEquivalent: "")
+      confirm.target = self
+      submenu.addItem(confirm)
+      discard.submenu = submenu
+      menu.addItem(discard)
+    } else {
+      add("Stop", #selector(stop))
+    }
     item.menu = menu
     update(job, elapsed: 0, peak: 0)
+  }
+  @objc func reopen() {
+    if let bundle = Bundle.main.bundleIdentifier,
+      let gui = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first(
+        where: { $0.activationPolicy == .regular })
+    {
+      gui.unhide()
+      gui.activate(options: [.activateAllWindows])
+    } else if let url = Bundle.main.executableURL {
+      let process = Process()
+      process.executableURL = url
+      process.arguments = ["gui"]
+      try? process.run()
+    }
   }
   @objc func stop() { action = "stop" }
   @objc func save() { action = "save" }
   func update(_ job: Job, elapsed: Int, peak: Float) {
-    let label = job.routing ? "Route" : (job.bufferSeconds > 0 ? "Buffer" : "Rec")
-    let names =
-      job.targets.map { ($0.bundle ?? "").isEmpty ? "PID \($0.pid)" : $0.bundle! }
-      + (job.input.map { [$0.name] } ?? [])
+    let label =
+      job.routing
+      ? "Route" : (job.desktop?.locale != nil ? "Notes" : job.bufferSeconds > 0 ? "Buffer" : "Rec")
+    var names = job.targets.map { target in
+      NSRunningApplication(processIdentifier: target.pid)?.localizedName ?? "Process \(target.pid)"
+    }
+    if let input = job.input { names.append(job.desktop?.labels.last ?? input.name) }
     item.button?.title = String(format: "● %@ %02d:%02d", label, elapsed / 60, elapsed % 60)
     item.button?.toolTip = names.joined(separator: ", ")
     let level = peak > 0 ? String(format: "%.1f dBFS", 20 * log10(peak)) : "Silent"
@@ -186,10 +260,12 @@ final class Worker {
   private var inputs = [TrackInput]()
   private var start: UInt64 = 0
   private var origin = ProcessInfo.processInfo.systemUptime
+  private var live: SpeechGroup?
   private var indicator: Indicator?
   private var signals = [DispatchSourceSignal]()
   private let pending = DispatchGroup()
   private var lastCheck = -1
+  private var peaks: [Float] = []
 
   init(_ job: Job) { self.job = job }
 
@@ -217,12 +293,22 @@ final class Worker {
       }
       if let input = job.input {
         let alert = NSAlert()
-        alert.messageText = "Arm \(input.name) for Audioflow?"
-        let mode =
-          job.bufferSeconds > 0
-          ? "a \(job.bufferSeconds)-second rolling buffer" : "a local WAV file"
+        alert.messageText = "Use \(job.desktop?.labels.last ?? input.name) for Audioflow?"
+        let mode: String
+        if job.routing {
+          mode = "a public device called " + job.routeName + " available to other Mac apps"
+        } else if job.bufferSeconds > 0 {
+          mode = "a rolling buffer of " + timeLabel(job.bufferSeconds)
+        } else if job.desktop?.locale != nil {
+          mode =
+            job.desktop?.keepAudio == true
+            ? "a local transcript and M4A audio" : "a local transcript without saving audio"
+        } else {
+          mode = "a local WAV file"
+        }
         alert.informativeText =
-          "Capture channels \(input.channels) for up to \(job.seconds) seconds into \(mode). An agent with the session ID can request a save and transcript."
+          "Capture from \(input.name) on channel\(input.channels.count == 1 ? "" : "s") \(input.channels.map(String.init).joined(separator: ", ")) for up to \(timeLabel(job.seconds)) into \(mode)."
+          + (job.visibleToAgents ? " Connected agents may control this session." : "")
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Arm input")
         app.activate(ignoringOtherApps: true)
@@ -234,7 +320,9 @@ final class Worker {
         let decision = alert.runModal()
         cancel.invalidate()
         guard decision == .alertSecondButtonReturn else {
-          throw Failure("Input capture cancelled.")
+          job.phase = .discarded
+          try job.store()
+          return
         }
         let gate = DispatchSemaphore(value: 0)
         AVCaptureDevice.requestAccess(for: .audio) { _ in gate.signal() }
@@ -246,8 +334,19 @@ final class Worker {
         }
       }
       if job.routing {
-        taps.append(try Tap(targets: job.targets, publish: true, id: job.id.uuidString))
+        taps.append(
+          try Tap(
+            targets: job.targets, publish: true, id: job.id.uuidString, plan: job.desktop?.route,
+            hardware: job.input))
       } else {
+        if let save = job.desktop?.save, job.bufferSeconds == 0 {
+          job.destination = try save.reserve(id: job.id)
+          try job.store()
+        }
+        if job.desktop?.locale != nil {
+          guard #available(macOS 26, *) else { throw SpeechFiles.unsupported }
+          live = LiveSpeech(folder: job.mediaFolder, takeID: job.id)
+        }
         for target in job.targets {
           let tap = try Tap(targets: [target], publish: false, id: job.id.uuidString)
           taps.append(tap)
@@ -271,7 +370,10 @@ final class Worker {
       start = mach_absolute_time()
       origin = ProcessInfo.processInfo.systemUptime
       job.began = Date()
-      try inputs.forEach { try $0.start() }
+      try inputs.forEach {
+        $0.sessionStart = start
+        try $0.start()
+      }
       job.phase = .live
       try job.store()
       let timer = Timer(timeInterval: 0.05, repeats: true) { [self] _ in
@@ -295,10 +397,20 @@ final class Worker {
   }
 
   private func add(_ device: AudioHardwareDevice, file: String, selection: [Int] = []) throws {
-    inputs.append(
-      try TrackInput(
-        device, url: job.folder.appendingPathComponent(file),
-        buffer: job.bufferSeconds, seconds: job.seconds, selection: selection))
+    let number = inputs.count
+    let labels = job.desktop?.labels ?? []
+    let label = labels.indices.contains(number) ? labels[number] : file
+    let suffix = job.desktop?.locale == nil ? "wav" : "m4a"
+    let filename = job.desktop == nil ? file : "\(number+1) · \(SaveRule.clean(label)).\(suffix)"
+    let input = try TrackInput(
+      device, url: job.mediaFolder.appendingPathComponent(filename),
+      buffer: job.bufferSeconds, seconds: job.seconds, selection: selection,
+      keepAudio: job.desktop?.keepAudio ?? true)
+    if let live, let locale = job.desktop?.locale {
+      input.speech = try live.input(
+        label: label, rate: input.rate, channels: input.channels, language: locale)
+    }
+    inputs.append(input)
   }
 
   private func requested(_ action: String) -> Bool {
@@ -309,7 +421,15 @@ final class Worker {
   private func tick() throws {
     let elapsed = Int(
       max(ProcessInfo.processInfo.systemUptime - origin, -(job.began?.timeIntervalSinceNow ?? 0)))
-    try inputs.forEach { try $0.drain() }
+    if lastCheck != elapsed && !job.ownsDestination {
+      throw Failure("Save folder moved during capture.")
+    }
+    try live?.check()
+    if peaks.count != inputs.count { peaks = Array(repeating: 0, count: inputs.count) }
+    for (i, input) in inputs.enumerated() {
+      try input.drain()
+      peaks[i] = max(peaks[i], input.peak)
+    }
     if requested("stop") || elapsed >= job.seconds {
       try finish()
       return
@@ -335,9 +455,19 @@ final class Worker {
     }
     if lastCheck != elapsed {
       lastCheck = elapsed
-      indicator?.update(job, elapsed: elapsed, peak: inputs.map(\.peak).max() ?? 0)
+      indicator?.update(job, elapsed: elapsed, peak: peaks.max() ?? 0)
+      if job.desktop != nil && !peaks.isEmpty && job.peaks != peaks {
+        job.peaks = peaks
+        try job.store()
+      }
+      peaks = Array(repeating: 0, count: inputs.count)
       do { try job.targets.forEach { try $0.verify() } } catch {
         job.warning = error.localizedDescription
+        try finish()
+        return
+      }
+      if job.routing, let hardware = job.input, (try? hardware.pinnedDevice()) == nil {
+        job.warning = "The selected input disconnected."
         try finish()
         return
       }
@@ -362,6 +492,8 @@ final class Worker {
     var saved = job
     saved.id = UUID()
     saved.parentID = job.id
+    saved.began = Date()
+    saved.destination = try job.desktop?.save?.reserve(id: saved.id)
     saved.warning = nil
     saved.latestSave = nil
     saved.phase = .finalizing
@@ -375,7 +507,7 @@ final class Worker {
     DispatchQueue.global(qos: .userInitiated).async(group: pending) { [saved] in
       var result = saved
       do {
-        result.tracks = try captures.map { try $0.write(to: saved.folder) }
+        result.tracks = try captures.map { try $0.write(to: saved.mediaFolder) }
         result.phase = .finished
       } catch {
         result.phase = .failed
@@ -389,21 +521,51 @@ final class Worker {
     inputs.forEach { $0.stop() }
     job.phase = .finalizing
     try job.store()
-    for tap in taps { try tap.close() }
-    for input in inputs {
-      if let track = try input.finish(start: start) { job.tracks.append(track) }
+    let problems = finalizeResources()
+    if !problems.isEmpty {
+      let details = problems.joined(separator: " ")
+      if job.tracks.isEmpty
+        && !(job.ownsDestination
+          && FileManager.default.fileExists(
+            atPath: job.mediaFolder.appendingPathComponent("transcript.txt").path))
+      {
+        throw Failure(details)
+      }
+      job.warning = details
     }
-    pending.wait()
     job.phase = job.bufferSeconds > 0 ? .discarded : .finished
     try job.store()
   }
 
-  private func fail(_ error: Error) {
+  private var finalized = false
+  private func finalizeResources() -> [String] {
+    guard !finalized else { return [] }
+    finalized = true
     inputs.forEach { $0.stop() }
-    for tap in taps { try? tap.close() }
+    var problems = [String]()
+    for tap in taps {
+      do { try tap.close() } catch { problems.append(error.localizedDescription) }
+    }
+    for input in inputs {
+      do {
+        if let track = try input.finish(start: start) { job.tracks.append(track) }
+        if let warning = input.finishWarning { problems.append(warning) }
+      } catch { problems.append(error.localizedDescription) }
+    }
+    if job.ownsDestination {
+      do { if let warning = try live?.finish() { job.warning = warning } } catch {
+        problems.append(error.localizedDescription)
+      }
+    }
     pending.wait()
+    return problems
+  }
+  private func fail(_ error: Error) {
+    let problems = finalizeResources()
     job.phase = .failed
-    job.error = error.localizedDescription
+    job.error =
+      ([error.localizedDescription] + problems.filter { $0 != error.localizedDescription }).joined(
+        separator: " ")
     try? job.store()
   }
 }

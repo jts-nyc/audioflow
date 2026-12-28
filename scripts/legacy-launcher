@@ -1,0 +1,3 @@
+#!/bin/sh
+# Start at the actual bundle path so Foundation reads the permission descriptions.
+exec "$HOME/Applications/Audioflow.app/Contents/MacOS/audioflow" "$@"

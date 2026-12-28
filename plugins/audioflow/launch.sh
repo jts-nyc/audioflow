@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
-app="$HOME/Applications/Audioflow.app/Contents/MacOS/audioflow"
-if [ ! -x "$app" ]; then
-    echo "Build Audioflow first. Run ./scripts/install.sh in the jts-nyc/audioflow checkout." >&2
-    exit 1
-fi
-exec "$app" mcp
+for base in "$HOME/Applications" "/Applications"; do
+    app="$base/Audioflow.app/Contents/MacOS/audioflow"
+    if [ -x "$app" ]; then exec "$app" mcp; fi
+done
+echo "Install Audioflow in your Applications folder first." >&2
+exit 1

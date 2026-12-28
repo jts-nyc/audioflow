@@ -105,15 +105,41 @@ struct Track: Codable {
 final class Writer {
   let format: AVAudioFormat
   private let file: AVAudioFile
+  private var converter: AVAudioConverter?
   init(url: URL, rate: Double, channels: Int) throws {
     guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: UInt32(channels))
     else {
       throw Failure("Invalid sample rate or channel count.")
     }
     self.format = format
-    var settings = format.settings
-    settings[AVLinearPCMIsNonInterleaved] = false
-    file = try AVAudioFile(forWriting: url, settings: settings)
+    if url.pathExtension == "m4a" {
+      guard channels <= 2 else {
+        throw Failure("For meeting audio, select one or two hardware channels.")
+      }
+      let encoderRate: Double = [44100.0, 48000.0].contains(rate) ? rate : 48000
+      guard
+        let input = AVAudioFormat(
+          standardFormatWithSampleRate: encoderRate, channels: UInt32(channels))
+      else {
+        throw Failure("Cannot configure AAC.")
+      }
+      if rate != encoderRate {
+        guard let converter = AVAudioConverter(from: format, to: input) else {
+          throw Failure("Cannot resample for AAC.")
+        }
+        self.converter = converter
+      }
+      file = try AVAudioFile(
+        forWriting: url,
+        settings: [
+          AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: encoderRate,
+          AVNumberOfChannelsKey: channels, AVEncoderBitRateKey: channels * 96000,
+        ])
+    } else {
+      var settings = format.settings
+      settings[AVLinearPCMIsNonInterleaved] = false
+      file = try AVAudioFile(forWriting: url, settings: settings)
+    }
   }
 
   func close() { file.close() }
@@ -131,7 +157,29 @@ final class Writer {
         data[channel][i] = samples[samples.startIndex + i * channels + channel]
       }
     }
-    try file.write(from: block)
+    if let converter {
+      let size = ceil(Double(frames) * converter.outputFormat.sampleRate / format.sampleRate) + 256
+      guard
+        let converted = AVAudioPCMBuffer(
+          pcmFormat: converter.outputFormat, frameCapacity: UInt32(size))
+      else { throw Failure("Cannot allocate AAC buffer.") }
+      var error: NSError?
+      var used = false
+      let status = converter.convert(to: converted, error: &error) { _, state in
+        if used {
+          state.pointee = .noDataNow
+          return nil
+        }
+        used = true
+        state.pointee = .haveData
+        return block
+      }
+      if let error { throw error }
+      guard status != .error else { throw Failure("AAC conversion failed.") }
+      if converted.frameLength > 0 { try file.write(from: converted) }
+    } else {
+      try file.write(from: block)
+    }
   }
 }
 
@@ -143,12 +191,18 @@ final class TrackInput {
   private let ring: OpaquePointer
   private var callback: AudioDeviceIOProcID?
   private var scratch: [Float]
+  var speech: SpeechSink?
+  var sessionStart: UInt64 = 0
   private var writer: Writer?
   private var history: History?
   private var totalFrames = 0
+  private(set) var finishWarning: String?
   private(set) var peak: Float = 0
 
-  init(_ device: AudioHardwareDevice, url: URL, buffer: Int, seconds: Int, selection: [Int] = [])
+  init(
+    _ device: AudioHardwareDevice, url: URL, buffer: Int, seconds: Int, selection: [Int] = [],
+    keepAudio: Bool = true
+  )
     throws
   {
     self.device = device
@@ -171,13 +225,16 @@ final class TrackInput {
       throw Failure("Input must supply 1–8 channels of Float32 PCM at 8–192 kHz.")
     }
     let bytes = Int(rate) * channels * 4
-    guard bytes * (buffer > 0 ? buffer : seconds) < 4_200_000_000 else {
+    guard
+      !keepAudio || url.pathExtension == "m4a"
+        || bytes * (buffer > 0 ? buffer : seconds) < 4_200_000_000
+    else {
       throw Failure("Recording exceeds WAV size limit. Shorten the session.")
     }
     if buffer > 0 {
       guard buffer * bytes <= 512_000_000 else { throw Failure("Reduce the rolling window size.") }
       history = History(capacity: buffer * bytes / 4)
-    } else {
+    } else if keepAudio {
       writer = try Writer(url: url, rate: rate, channels: channels)
     }
     self.rate = rate
@@ -212,6 +269,12 @@ final class TrackInput {
       totalFrames += frames
       let chunk = scratch.prefix(frames * channels)
       peak = chunk.reduce(peak) { max($0, abs($1)) }
+      do { try speech?.send(chunk, offset: offset(sessionStart)) } catch {
+        speech?.end()
+        speech = nil
+        try writer?.write(chunk)
+        throw error
+      }
       if history != nil { history?.append(chunk) } else { try writer?.write(chunk) }
     }
   }
@@ -232,11 +295,18 @@ final class TrackInput {
 
   func finish(start: UInt64) throws -> Track? {
     stop()
-    try drain()
-    guard history == nil else {
+    var failure: Error?
+    do { try drain() } catch { failure = error }
+    speech?.end()
+    guard history == nil, writer != nil else {
       history = nil
+      if let failure { throw failure }
+      if totalFrames == 0, speech != nil {
+        throw Failure("No audio arrived. Check playback and system audio recording permissions.")
+      }
       return nil
     }
+    finishWarning = failure?.localizedDescription
     writer?.close()
     writer = nil
     return Track(

@@ -3,6 +3,7 @@ import Foundation
 enum CLI {
   static let usage = """
     Audioflow \(version) • macOS
+      audioflow gui
       audioflow doctor | devices | sources | active
       audioflow start --seconds N [--pid PID ...] [--mic | --input NAME] [--channel N ...] [--buffer N]
       audioflow route --seconds N --pid PID [--pid PID ...]

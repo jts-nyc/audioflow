@@ -2,7 +2,7 @@ import Foundation
 import Speech
 
 typealias JSON = [String: Any]
-let version = "0.1.0"
+let version = "0.2.0"
 
 func json(_ value: some Encodable) throws -> Any {
   let encoder = JSONEncoder()
@@ -20,9 +20,11 @@ func string(_ value: Any, pretty: Bool = false) throws -> String {
 extension Job {
   func result() throws -> JSON {
     var data = try json(self) as! JSON
-    data["folder"] = folder.path
+    data["folder"] = mediaFolder.path
+    data.removeValue(forKey: "desktop")
+    data.removeValue(forKey: "destination")
     if let input { data["input"] = ["name": input.name, "channels": input.channels] as JSON }
-    if routing { data["device"] = Tap.routeName }
+    if routing { data["device"] = routeName }
     return data
   }
 }
@@ -184,7 +186,7 @@ struct Command {
       return result
     case "sources": return try json(Source.list())
     case "devices": return try json(Device.list())
-    case "active": return try Job.activeJobs().map { try $0.result() }
+    case "active": return try Job.activeJobs().filter(\.visibleToAgents).map { try $0.result() }
     case "start", "route":
       return try Job.launch(
         pids: pids, mic: args["mic"] as? Bool ?? false, seconds: args["seconds"] as! Int,
@@ -194,6 +196,7 @@ struct Command {
     default: break
     }
     let job = try Job.load(args["id"] as! String)
+    guard job.visibleToAgents else { throw Failure("Private desktop session.") }
     switch name {
     case "status": return try job.result()
     case "stop", "save", "switch":
@@ -203,11 +206,13 @@ struct Command {
         throw Failure("Expected a finalized recording.")
       }
       let base = job.tracks.map(\.offset).min() ?? 0
-      let files = job.tracks.map { (job.folder.appendingPathComponent($0.file), $0.offset - base) }
+      let folder = try job.checkedMediaFolder()
+      let files = job.tracks.map { (folder.appendingPathComponent($0.file), $0.offset - base) }
       return try await SpeechFiles.process(
-        files, folder: job.folder, language: args["locale"] as? String ?? "en-US")
+        files, folder: job.mediaFolder, language: args["locale"] as? String ?? "en-US")
     case "transcript":
-      return try SpeechFiles.page(folder: job.folder, offset: args["offset"] as? Int ?? 0)
+      return try SpeechFiles.page(
+        folder: job.checkedMediaFolder(), offset: args["offset"] as? Int ?? 0)
     default: throw Failure("Unsupported command.")
     }
   }

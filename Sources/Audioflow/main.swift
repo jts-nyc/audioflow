@@ -7,13 +7,25 @@ func abortCLI(_ error: Error) -> Never {
   exit(1)
 }
 
+#if DEBUG
+  if arguments.first == "_docs", arguments.count == 2 {
+    do {
+      try MainActor.assumeIsolated { try renderDocumentation(URL(fileURLWithPath: arguments[1])) }
+      exit(0)
+    } catch { abortCLI(error) }
+  }
+#endif
 if arguments.first == "_worker", arguments.count == 2 {
   do {
     try Worker(Job.load(arguments[1])).run()
     exit(0)
   } catch { abortCLI(error) }
 }
-if arguments.isEmpty || arguments == ["--help"] || arguments == ["-h"] {
+if arguments.isEmpty || arguments == ["gui"] || arguments.first?.hasPrefix("-psn_") == true {
+  MainActor.assumeIsolated { MacApp.run() }
+  exit(0)
+}
+if arguments == ["--help"] || arguments == ["-h"] {
   print(CLI.usage)
   exit(0)
 }

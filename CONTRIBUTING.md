@@ -25,6 +25,14 @@ For speech testing, run `say -o .build/example.aiff "Please send the report on F
 - The CLI and stdio server share a command catalog and input validators. Keep stdout reserved for JSON. No shell execution or general file-reading tools are exposed to the model.
 - A separate menu-bar worker owns each session. Status and control requests use a per-take directory under the current account. Resolve audio object IDs in the process using them. Verify the PID and process start time across process boundaries.
 - The Core Audio callback in `Sources/Ring` writes only selected channels to a preallocated single-producer queue. Disk I/O, UI work and analysis run outside the callback. Rolling history retains immutable blocks for asynchronous saves.
-- A route is a public aggregate with a stereo process tap. A recording uses private taps. Never fall back to global capture or another device when a source disappears.
+- A route is a public aggregate with one or more stereo process taps and optional hardware input. A recording uses private taps. Never fall back to global capture or another device when a source disappears.
 
 Include the OS, toolchain, command and expected result in a bug report. Redact paths, app names, IDs and meeting details. Please use generated fixtures instead of uploading personal recordings or transcripts.
+
+## Desktop checks
+
+Build a debug copy with `swift build`. Run `.build/debug/audioflow _docs .build/screens` to render native views with sample data. The fixtures use invented content. Copy the reviewed PNGs into `docs/images` when a workflow changes. Never use screenshots containing personal session names or live device identifiers.
+
+For the optional local model tests, generate a short synthetic speech file as described above. Run `AUDIOFLOW_SPEECH_FIXTURE="$PWD/.build/example.aiff" AUDIOFLOW_NOTES_TEST=1 swift test`. These checks may prepare Apple's English language asset and use on-device Apple Intelligence when supported. They do not open a microphone.
+
+The app and plugin use the same [editable vector icon](plugins/audioflow/assets/audioflow.svg). The design uses Turquoise Green, Orange, Salvia Blue and Pale Lemon Yellow from [Sanzo Wada's combination 272](https://wadacolors.com/combinations/272/), with a darker outline for clarity.

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "audioflow",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Capture, route and transcribe audio locally on macOS.",
   "author": {"name": "jts-nyc"},
   "repository": "https://github.com/jts-nyc/audioflow",
