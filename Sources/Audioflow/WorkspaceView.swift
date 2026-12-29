@@ -9,7 +9,7 @@ struct WorkspaceView: View {
   var subtitle: String {
     switch s.page {
     case .route: "Combine sound sources into an input other apps can use."
-    case .meeting: "Turn conversations into timestamped notes on your Mac."
+    case .meeting: "Capture and transcribe meetings, lectures, or audio files locally."
     case .record: "Save a separate, full-quality WAV for each source."
     default: "Save the last few moments without recording the whole session."
     }
@@ -390,18 +390,18 @@ private struct SpeechOptions: View {
       Divider()
       HStack {
         VStack(alignment: .leading, spacing: 4) {
-          Text("Keep meeting audio").font(.body.weight(.medium))
+          Text("Keep recording audio").font(.body.weight(.medium))
           Text(
             s.prefs.keepAudio
-              ? "Save a separate M4A file for each source."
-              : "Save only text and captions. No audio file is written."
+              ? "Save a separate M4A per source (keep this on for later voice diarization)."
+              : "Save only timestamped text, JSON, and captions. No audio file is written."
           )
           .font(.callout).foregroundStyle(.secondary)
         }
         Spacer()
-        Toggle("Keep meeting audio", isOn: $s.prefs.keepAudio).labelsHidden().toggleStyle(.switch)
+        Toggle("Keep recording audio", isOn: $s.prefs.keepAudio).labelsHidden().toggleStyle(.switch)
       }
-      Text("Let everyone know before you transcribe a conversation.").font(.caption)
+      Text("Let participants know before transcribing a call or class.").font(.caption)
         .foregroundStyle(.secondary)
     }.tile()
   }
@@ -415,7 +415,7 @@ private struct TranscriptPreview: View {
       Label("Live transcript", systemImage: "text.bubble").font(.headline)
       Text(
         s.liveText.isEmpty
-          ? "Finalized phrases will appear here as people speak." : String(s.liveText.suffix(950))
+          ? "Finalized speech will appear here as it is transcribed." : String(s.liveText.suffix(950))
       )
       .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
     }.tile()

@@ -227,7 +227,7 @@ private struct TakeDetail: View {
     VStack(alignment: .leading, spacing: 12) {
       if !transcript.isEmpty {
         if !notes.isEmpty {
-          Text("MEETING NOTES").eyebrow()
+          Text("NOTES").eyebrow()
           Text(notes).textSelection(.enabled)
           Text("Generated on this Mac. Check names and decisions against the transcript.").font(
             .caption
@@ -249,10 +249,10 @@ private struct TakeDetail: View {
               } catch { s.error = error.localizedDescription }
             }
           }.disabled(generating || !MeetingNotes.supported)
-          Button(copied ? "Copied" : "Copy prompt & transcript") {
+          Button(copied ? "Copied" : "Copy for agent") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(
-              MeetingNotes.instructions + "\n\n" + transcript, forType: .string)
+              MeetingNotes.agentPrompt + "\n\n" + transcript, forType: .string)
             copied = true
           }
           Spacer()
@@ -264,12 +264,12 @@ private struct TakeDetail: View {
         }
         if !MeetingNotes.supported {
           Text(
-            "Local summaries require Apple Intelligence. You can copy the transcript and a summary prompt for your preferred assistant."
+            "Local summaries require Apple Intelligence. Use Copy for agent to hand the timestamped transcript to your assistant."
           ).font(.callout).foregroundStyle(.secondary)
         }
         if copied {
           Text(
-            "Copied to the clipboard. Nothing was sent. Review before pasting into another service."
+            "Copied prompt and transcript to the clipboard. Nothing was sent. Review before pasting into an assistant."
           ).font(.callout).foregroundStyle(Color.flow)
         }
         Text("TRANSCRIPT").eyebrow()

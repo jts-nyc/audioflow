@@ -179,12 +179,12 @@ struct Command {
     Command(
       name: "meeting",
       description:
-        "Transcribe a finished recording locally. Replaces its previous transcript. Returns metadata only.",
+        "Transcribe a finished recording locally (meetings, lectures, or imported audio). Replaces its previous transcript. Returns metadata only.",
       required: [.id], optional: [.locale], readOnly: false),
     Command(
       name: "transcript",
       description:
-        "Read up to 8000 characters of a session transcript into this conversation. Requires user intent to share text.",
+        "Read up to 8000 characters of a session transcript into this conversation for second-pass notes or analysis. Requires user intent to share text.",
       required: [.id], optional: [.offset]),
   ]
 

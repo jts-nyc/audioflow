@@ -171,3 +171,117 @@ import Testing
   #expect(lstat(sockPath, &info) != 0)
   #expect(try SessionIPC.send(to: id, request: ControlRequest(verb: "stop")) == nil)
 }
+
+@Test func transcribeWorkspacePreservesPersistedRawValue() {
+  #expect(Workspace.meeting.rawValue == "meeting")
+  #expect(Workspace.meeting.title == "Transcribe")
+  #expect(Workspace(rawValue: "meeting") == .meeting)
+}
+
+@Test func meetingNotesChunkingHandlesNewlinesAndLongLines() {
+  #expect(MeetingNotes.chunks(of: "   \n\t  ", maxChars: 50).isEmpty)
+
+  let lines = (1...6).map { "[00:0\($0)] Speaker: Line number \($0) with detail." }
+  let text = lines.joined(separator: "\n")
+  let chunks = MeetingNotes.chunks(of: text, maxChars: 110)
+  #expect(chunks.count == 3)
+  #expect(chunks.allSatisfy { $0.count <= 110 })
+  // Splits occur on line boundaries, so no line is broken mid-sentence.
+  for line in lines {
+    #expect(chunks.contains { $0.contains(line) })
+  }
+
+  // A single line longer than maxChars makes forward progress without hanging.
+  let longLine = String(repeating: "a", count: 125)
+  let splitLong = MeetingNotes.chunks(of: longLine, maxChars: 50)
+  #expect(splitLong.map(\.count) == [50, 50, 25])
+}
+
+@Test func meetingNotesMapReduceConsolidatesLongTranscripts() async throws {
+  final class Counter: @unchecked Sendable {
+    let lock = NSLock()
+    var mapInputs = [String]()
+    var reduceInputs = [String]()
+    func recordMap(_ s: String) { lock.withLock { mapInputs.append(s) } }
+    func recordReduce(_ s: String) { lock.withLock { reduceInputs.append(s) } }
+  }
+
+  // 1. Single-chunk transcript runs Pass 1 only (no redundant reduce call).
+  let single = Counter()
+  let shortOut = try await MeetingNotes.summarize(
+    "[00:00] Host: Quick sync.",
+    maxChars: 200,
+    map: {
+      single.recordMap($0)
+      return "Short summary"
+    },
+    reduce: {
+      single.recordReduce($0)
+      return "Should not run"
+    }
+  )
+  #expect(shortOut == "Short summary")
+  #expect(single.mapInputs.count == 1)
+  #expect(single.reduceInputs.isEmpty)
+
+  // 2. Multi-chunk transcript maps each chronological segment, then runs Pass 2 reduce once.
+  let multi = Counter()
+  let transcript = (1...6).map { "[00:0\($0)] Lecture point \($0): core concept explained." }
+    .joined(separator: "\n")
+  let unified = try await MeetingNotes.summarize(
+    transcript,
+    maxChars: 110,
+    map: { chunk in
+      multi.recordMap(chunk)
+      return "Map(\(chunk.split(separator: "\n").count) lines)"
+    },
+    reduce: { combined in
+      multi.recordReduce(combined)
+      return "Unified[\(combined.components(separatedBy: "Section ").count - 1) sections]"
+    }
+  )
+  #expect(multi.mapInputs.count == 3)
+  #expect(multi.reduceInputs.count == 1)
+  #expect(multi.reduceInputs[0].contains("Section 1:"))
+  #expect(multi.reduceInputs[0].contains("Section 3:"))
+  #expect(unified == "Unified[3 sections]")
+
+  // 3. Very long multi-level reduction converges across batched reduce passes.
+  let deep = Counter()
+  let huge = (1...12).map { "[00:\(String(format: "%02d", $0))] Segment \($0) content line here." }
+    .joined(separator: "\n")
+  let converged = try await MeetingNotes.summarize(
+    huge,
+    maxChars: 90,
+    maxDepth: 3,
+    map: { chunk in
+      deep.recordMap(chunk)
+      return "S:\(chunk.prefix(18))"
+    },
+    reduce: { batch in
+      deep.recordReduce(batch)
+      return "Merged(\(batch.components(separatedBy: "Section ").count - 1))"
+    }
+  )
+  #expect(deep.mapInputs.count >= 6)
+  #expect(deep.reduceInputs.count >= 2)
+  #expect(converged.hasPrefix("Merged("))
+
+  // 4. Pathological non-shrinking reducer stops cleanly at maxDepth without looping.
+  let bounded = Counter()
+  let fallback = try await MeetingNotes.summarize(
+    huge,
+    maxChars: 90,
+    maxDepth: 2,
+    map: { chunk in
+      bounded.recordMap(chunk)
+      return String(repeating: "X", count: 80)
+    },
+    reduce: { batch in
+      bounded.recordReduce(batch)
+      return String(repeating: "Y", count: 80)
+    }
+  )
+  #expect(!fallback.isEmpty)
+  #expect(bounded.reduceInputs.count < 20)
+}

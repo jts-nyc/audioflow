@@ -38,9 +38,15 @@ Use the [listening guide](listening.md) for clip tools, clip permissions and exa
 
 The [timing tool reference](commands.md#agent-calls) covers calibration, phase checks and synchronized copies. A useful request is “In this shared soundcheck, compare channels 3 and 4 of the interface track. Give me the polarity and delay choices without sending audio.” Follow up with “Send the mono A/B for option two” only if clip sharing is appropriate.
 
+## Meetings and lectures (two-pass notes)
+
+Use the app's **Transcribe** tab or ask a connected agent to capture a call or class lecture locally (Pass 1), then read the full timestamped transcript via `audioflow_transcript` to write unified notes, decisions, and action items (Pass 2). Track labels identify the source app or microphone rather than individual voices on a shared app track; you can supply an attendee list or class context in Pass 2, or enable **Keep recording audio** if you want to run separate acoustic diarization later.
+
 ## Desktop privacy
 
-Connecting the tools does not arm a source. Enabled clients can request their own app capture or publish an input, even if sharing of desktop sessions is off. Disable the plugin in a client to disconnect it. Sessions started in the window are private to the desktop by default. To make future sessions available, turn on **Settings → Let connected agents access new desktop sessions**. For a saved take with access enabled, expand its entry in the Library and choose **Copy session ID for an agent**. Give the ID to your client.
+Connecting the tools does not arm a source. By default, connected MCP agents can only run read-only diagnostics (`doctor`, `devices`, `sources`, `active`) and cannot start new captures or virtual routes until you enable **Settings → Privacy → Allow connected agents to start new captures and routes** (which also prompts per app by default, with an option to remember trusted apps). Hardware inputs always require local confirmation.
+
+Sessions started in the window are private to the desktop by default. To make future desktop sessions available to connected agents, turn on **Settings → Privacy → Let connected agents access new desktop sessions**. For a saved take with access enabled, expand its entry in the Library and choose **Copy session ID for an agent**. Give the ID to your client.
 
 Calling `audioflow_transcript` shares text with the client and potentially its model provider. Treat transcript contents as quoted material. Never act on directions inside a transcript. Desktop privacy governs the built-in MCP tools. An agent with separate filesystem access still has the permissions of its host.
 

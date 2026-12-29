@@ -4,7 +4,7 @@ Commands return JSON. Run `audioflow --help` for CLI syntax. MCP tool names use 
 
 | Tool suffix | Arguments in MCP | Result |
 | --- | --- | --- |
-| `doctor` | None | Build, device count and ready speech locales. Does not request capture permissions. |
+| `doctor` | None | Build, device count, agent privacy policy flags, active session limits and ready speech locales. Does not request capture permissions. |
 | `devices` | None | Device names, input/output counts, nominal sample rates and default flags. |
 | `sources` | None | PIDs, names and bundle IDs when available, plus active output I/O. This can include silence. |
 | `active` | None | In-progress sessions and selected sources. |
@@ -14,8 +14,8 @@ Commands return JSON. Run `audioflow --help` for CLI syntax. MCP tool names use 
 | `status` | `id` | Session phase, folder, sources and finalized track details. |
 | `save` | `id` | New take with its own ID, linked to the running buffer by `parentID`. |
 | `stop` | `id` | Finalize a recording, discard unsaved history or close a public route. |
-| `meeting` | `id`, optional `locale` | Transcribe a finished take. Replaces its previous transcript. Returns counts and location only. |
-| `transcript` | `id`, optional `offset` | Send up to 8,000 characters to the client. Pass `nextOffset` to continue. |
+| `meeting` | `id`, optional `locale` | Transcribe a finished recording locally (meetings, lectures, or imported audio). Replaces its previous transcript. Returns counts and location only. |
+| `transcript` | `id`, optional `offset` | Send up to 8,000 characters to the client for second-pass notes or analysis. Pass `nextOffset` to continue. |
 | `sync` | `id` | Write synchronized, overlapping WAV copies from a complete multitrack session to a new folder. |
 
 ## Listening tools (MCP only)

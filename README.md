@@ -1,11 +1,11 @@
 <p align="center"><img src="plugins/audioflow/.claude-plugin/icon.png" width="96" alt="Audioflow"></p>
 
 <h1 align="center">Audioflow</h1>
-<p align="center"><strong>Route sound between Mac apps. Save what you just heard. Take meeting notes locally.</strong></p>
+<p align="center"><strong>Route sound between Mac apps. Save what you just heard. Transcribe meetings and lectures locally.</strong></p>
 
 <p align="center">
   <a href="#install"><b>Install</b></a> &nbsp; · &nbsp;
-  <a href="#meeting-notes">Meeting notes</a> &nbsp; · &nbsp;
+  <a href="#transcribe">Transcribe</a> &nbsp; · &nbsp;
   <a href="#rolling-buffer">Rolling buffer</a> &nbsp; · &nbsp;
   <a href="#timing-and-phase">Timing &amp; phase</a> &nbsp; · &nbsp;
   <a href="#latency">Latency</a> &nbsp; · &nbsp;
@@ -15,7 +15,7 @@
 
 <p align="center">
   <img alt="macOS 15+" src="https://img.shields.io/badge/macOS-15%2B-292a23?style=flat-square">
-  <img alt="Version 0.4.0" src="https://img.shields.io/badge/preview-0.4.0-b5decc?style=flat-square">
+  <img alt="Version 0.5.0" src="https://img.shields.io/badge/preview-0.5.0-b5decc?style=flat-square">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-f37420?style=flat-square"></a>
 </p>
 
@@ -53,20 +53,22 @@ Choose **+** next to **Virtual Devices** and give the input a name. Start playba
 
 - **Stereo mix** combines app audio on one pair. Switch apps on the same output while the receiver stays connected. The two sources can overlap briefly. Stop and restart the route if separation is essential.
 - **Separate pairs** gives each app its own left and right channels. Use this for multitrack work. Start the apps on the same stereo output first.
-- **Hardware inputs** occupy separate channels before the app channels. Routing includes every input channel on the selected device, up to eight. To capture just a few, use Recorder, Rolling Buffer or Meeting Notes instead.
+- **Hardware inputs** occupy separate channels before the app channels. Routing includes every input channel on the selected device, up to eight. To capture just a few, use Recorder, Rolling Buffer or Transcribe instead.
 
 A virtual device is available to other Mac apps only while its route is running. Its setup is saved for next time. Keep playback on your normal output and avoid monitoring the same signal twice. App selection follows audio processes. Browsers may combine tabs, and protected audio may be silent.
 
-## Meeting notes
+## Transcribe
 
-![Meeting Notes set to transcribe app and microphone audio without keeping a recording](docs/images/meeting.png)
+![Transcribe workspace set to capture app and microphone audio without keeping a recording](docs/images/meeting.png)
 
-1. Choose the call app for the people you hear. Add your microphone if you want your own voice included. Get everyone's permission first.
+Audioflow captures and transcribes meetings, class lectures, and imported recordings locally in **Pass 1**, then hands clean timestamped text to on-device summarization or your preferred AI agent for **Pass 2** structured notes.
+
+1. Choose the call, browser, or media app for the audio you hear. Add your microphone if you want your own voice on a separate track. Get participants' permission first.
 2. Choose a language. **Download language** appears if Apple Speech needs the on-device model. No separate Whisper installation is required.
-3. Leave **Keep meeting audio** off for text only, or turn it on for a separate **M4A** per source. Choose a folder and naming style, then start transcription.
-4. **Stop** and open the saved session in **Library** for text, WebVTT captions and JSON. Labels indicate the source, not individual speakers on a shared track.
+3. Leave **Keep recording audio** off for text only, or turn it on for a separate **M4A** per source (keep audio if you plan to run multi-speaker voice diarization later). Choose a folder and naming style, then start transcription.
+4. **Stop** and open the saved session in **Library** for timestamped text, WebVTT captions and JSON. Track labels indicate the audio source, not separate speakers on a shared track.
 
-**Summarize on Mac** uses Apple Intelligence where available. **Copy prompt & transcript** prepares text for Gemini or another assistant. Nothing is uploaded by that button. Review the contents before pasting them into a service. You can also import an existing audio file without playing it aloud.
+**Summarize on Mac** uses Apple Intelligence where available, running a two-pass map-reduce consolidation on long sessions so multi-chunk lectures and meetings merge into one unified summary. **Copy for agent** puts a structured prompt and the full timestamped transcript on your clipboard—nothing is uploaded by that button. Connected MCP agents can also run the same two-pass workflow directly via `audioflow_meeting` and `audioflow_transcript`. You can also import an existing audio file without playing it aloud.
 
 <details>
 <summary>See the transcript and summary in the Library</summary>

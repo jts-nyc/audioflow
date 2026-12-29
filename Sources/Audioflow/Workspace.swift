@@ -9,7 +9,7 @@ enum Workspace: String, Codable, CaseIterable, Identifiable {
     switch self {
     case .route: "Routing"
     case .buffer: "Rolling Buffer"
-    case .meeting: "Meeting Notes"
+    case .meeting: "Transcribe"
     case .record: "Recorder"
     case .library: "Library"
     case .timing: "Timing & Phase"
@@ -175,7 +175,7 @@ struct Preferences: Codable {
   var meeting = SourceSet()
   var record = SourceSet()
   var bufferSave = SaveRule(title: "Moment")
-  var meetingSave = SaveRule(title: "Meeting")
+  var meetingSave = SaveRule(title: "Transcript")
   var recordSave = SaveRule(title: "Recording")
   var history = 120
   var limit = 3600

@@ -72,7 +72,7 @@ final class MenuBarIndicator: NSObject {
     } else if job.listening == true {
       label = "Listen"
     } else if job.desktop?.locale != nil {
-      label = "Notes"
+      label = "Speech"
     } else if job.bufferSeconds > 0 {
       label = "Buffer"
     } else {
