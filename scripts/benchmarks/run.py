@@ -48,7 +48,17 @@ class Bench:
                 check=True,
             )
         self.verify()
-        devices = [d for d in self.af("devices") if d.get("isDefaultOutput")]
+        all_devices = self.af("devices")
+        if getattr(self.args, "system_speaker", False):
+            devices = [
+                d
+                for d in all_devices
+                if d.get("inputChannels") == 0
+                and d.get("outputChannels") == 2
+                and "Speakers" in d.get("name", "")
+            ]
+        else:
+            devices = [d for d in all_devices if d.get("isDefaultOutput")]
         require(
             len(devices) == 1
             and devices[0]["inputChannels"] == 0
@@ -69,7 +79,11 @@ class Bench:
         )
 
     def verify(self):
-        settings = subprocess.check_output([self.source, "--check"], text=True).strip()
+        cmd = [self.source]
+        if getattr(self.args, "system_speaker", False):
+            cmd.append("--system-speaker")
+        cmd.append("--check")
+        settings = subprocess.check_output(cmd, text=True).strip()
         require(
             settings == "44100 512",
             f"Expected the muted 44100 Hz, 512-frame baseline. Found {settings}.",
@@ -130,13 +144,16 @@ class Bench:
             self.senders = []
             duration = max(110, self.args.seconds + 20)
             for i, seed in enumerate(self.seeds):
+                src_cmd = [self.source]
+                if getattr(self.args, "system_speaker", False):
+                    src_cmd.append("--system-speaker")
+                src_cmd += [
+                    str(duration),
+                    self.root / f"source-{i}.csv",
+                    str(seed),
+                ]
                 proc = subprocess.Popen(
-                    [
-                        self.source,
-                        str(duration),
-                        self.root / f"source-{i}.csv",
-                        str(seed),
-                    ],
+                    src_cmd,
                     stdout=subprocess.PIPE,
                 )
                 self.senders.append(proc)
@@ -158,27 +175,29 @@ class Bench:
                 print("Test take:", job["folder"])
                 self.aligned = self.af("sync", job["id"])
             else:
-                self.route = self.af(
-                    "route",
-                    *self.pids,
-                    "--seconds",
-                    95,
-                    *(["--split"] if count > 1 else []),
-                )
+                route_args = ["route", *self.pids, "--seconds", 95]
+                if count > 1:
+                    route_args.append("--split")
+                io_frames = getattr(self.args, "io_frames", None)
+                if io_frames is not None:
+                    route_args += ["--io-frames", io_frames]
+                self.route = self.af(*route_args)
                 stack.callback(self.close_job, self.route["id"])
                 fmt = self.route.get("routeTiming", {})
+                expected_buf = io_frames if io_frames is not None else 512
                 require(
                     self.route["phase"] == "live"
                     and fmt.get("sampleRate") == 44100
-                    and fmt.get("bufferFrames") == 512
+                    and fmt.get("bufferFrames") == expected_buf
                     and fmt.get("sourceRate") == 44100
                     and fmt.get("split") == (count > 1),
-                    "Unexpected route format or clock.",
+                    f"Unexpected route format or clock: {fmt}",
                 )
                 if test == "direct":
-                    subprocess.run(
-                        [self.root / "Receive"], cwd=self.root, check=True, timeout=30
-                    )
+                    rx_cmd = [self.root / "Receive"]
+                    if io_frames is not None:
+                        rx_cmd += [str(io_frames), str(min(16, max(4, self.args.seconds)))]
+                    subprocess.run(rx_cmd, cwd=self.root, check=True, timeout=30)
                 else:
                     self.host(test)
         self.verify()
@@ -187,7 +206,14 @@ class Bench:
         elif test == "placement":
             summary = placement(self.root, self.af)
         else:
-            summary = receiver(self.root, self.seeds, test)
+            expected_buf = getattr(self.args, "io_frames", None) or 512
+            summary = receiver(
+                self.root,
+                self.seeds,
+                test,
+                expected_rate=44100,
+                expected_block=expected_buf,
+            )
         (self.root / "summary.json").write_text(json.dumps(summary, indent=2))
         print(json.dumps(summary, indent=2))
 
@@ -204,10 +230,11 @@ class Bench:
         folder = self.root.resolve()
         for name in ["Scripts", "Effects", "noplugins"]:
             (folder / name).mkdir()
+        io_frames = getattr(self.args, "io_frames", None) or 512
         options = dict(
             vst_scan=2,
-            coreaudiobs=512,
-            coreaudiobsuse=0,
+            coreaudiobs=io_frames,
+            coreaudiobsuse=1 if getattr(self.args, "io_frames", None) is not None else 0,
             coreaudiosrate=44100,
             coreaudiosrateuse=0,
             coreaudioindevnew="Audioflow Input",
@@ -220,7 +247,12 @@ class Bench:
         )
         ini = folder / "reaper.ini"
         ini.write_text("[REAPER]\n" + "".join(f"{k}={v}\n" for k, v in options.items()))
-        values = {"speaker": self.speaker, "where": str(folder) + "/", "test": test}
+        values = {
+            "speaker": self.speaker,
+            "where": str(folder) + "/",
+            "test": test,
+            "bsize": io_frames,
+        }
         setup = "".join(
             f"local {key} = {json.dumps(value, ensure_ascii=False)}\n"
             for key, value in values.items()
@@ -364,6 +396,17 @@ if __name__ == "__main__":
         "--identical",
         action="store_true",
         help="Use the same test pattern in each split pair",
+    )
+    parser.add_argument(
+        "--io-frames",
+        type=int,
+        default=None,
+        help="Optional virtual aggregate I/O buffer size in frames (14..4096). Leaves hardware untouched when omitted.",
+    )
+    parser.add_argument(
+        "--system-speaker",
+        action="store_true",
+        help="Target the muted built-in alerts/speakers device even when headphones are the default output.",
     )
     parser.add_argument("--app", type=Path, default=ROOT / "dist/Audioflow.app")
     Bench(parser.parse_args()).execute()

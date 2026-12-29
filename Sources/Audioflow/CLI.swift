@@ -5,8 +5,8 @@ enum CLI {
     Audioflow \(version) • macOS
       audioflow gui
       audioflow doctor | devices | sources | active
-      audioflow start --seconds N [--pid PID ...] [--mic | --input NAME] [--channel N ...] [--buffer N]
-      audioflow route --seconds N --pid PID [--pid PID ...] [--split]
+      audioflow start --seconds N [--pid PID ...] [--mic | --input NAME] [--channel N ...] [--buffer N] [--io-frames N]
+      audioflow route --seconds N --pid PID [--pid PID ...] [--split] [--io-frames N]
       audioflow switch ID --pid PID [--pid PID ...]
       audioflow status ID | stop ID | save ID
       audioflow check FILE | sync ID
@@ -45,6 +45,8 @@ enum CLI {
       guard let number = Int(value) else { throw Failure("Expected an integer for \(flag).") }
       if key == "pid" || key == "channel" {
         result[key + "s"] = (result[key + "s"] as? [Int] ?? []) + [number]
+      } else if key == "io-frames" {
+        result["ioFrames"] = number
       } else if ["seconds", "buffer", "offset"].contains(key) {
         result[key] = number
       } else {

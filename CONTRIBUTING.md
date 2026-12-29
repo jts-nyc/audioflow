@@ -7,9 +7,17 @@ swift test
 ./scripts/build.sh
 python3 scripts/plugin-test.py
 python3 scripts/mcp-test.py
+./scripts/build-tier2.sh
+./dist/bin/driver-harness-asan
+./dist/bin/driver-harness-tsan
+./dist/bin/bridge-harness-asan
+./dist/bin/bridge-harness-tsan
+./dist/bin/causal-dsp-bench
 ```
 
-The build produces a locally signed app and a Claude Desktop extension pointing at the user-local installation. Run the executable at `dist/Audioflow.app/Contents/MacOS/audioflow`. The plain SwiftPM binary lacks the permission descriptions needed for recording.
+The main build produces a locally signed app and a Claude Desktop extension pointing at the user-local installation. Run the executable at `dist/Audioflow.app/Contents/MacOS/audioflow`. The plain SwiftPM binary lacks the permission descriptions needed for recording.
+
+`./scripts/build-tier2.sh` builds and signs the optional C components in user space without `sudo`: `dist/AudioflowDriver.driver` (Core Audio `AudioServerPlugIn` integration prototype; currently links `AFTransport` for HAL compliance/harness testing without a live `coreaudiod` Mach broker), `dist/AudioflowBridge.component` (AUv2 `aufx`), ASan/UBSan and TSan harnesses, and the causal SIMD/Accelerate DSP benchmark. Optional installers are strictly opt-in: `scripts/install-au.sh` (user-local `~/Library/Audio/Plug-Ins/Components/`, verifiable with `auval -v aufx afbr AFlw`) and `scripts/install-driver.sh` (requires `sudo` for `/Library/Audio/Plug-Ins/HAL/`). For offline streaming NAM/IR/AEC paired dataset validation (requires NumPy and SciPy), run `python3 scripts/dataset-runner.py --self-test`.
 
 ## Opt-in hardware check
 

@@ -9,10 +9,10 @@ struct SampleProjection {
   let radius: Int
   private let weights: [Float]
 
-  init(step: Double, first: Double) throws {
+  init(step: Double, first: Double, forceSinc: Bool = false) throws {
     guard (0.04...25).contains(step), first.isFinite, abs(first) < 1e12
     else { throw Failure("Unsupported clock ratio or start position.") }
-    if abs(first.rounded() - first) < 0.000001 && step == 1 {
+    if !forceSinc && abs(first.rounded() - first) < 0.000001 && step == 1 {
       radius = 0
       weights = []
       return
@@ -60,51 +60,137 @@ struct PlacedAudio {
   let start: Double
   let measuredRate: Double
   let invert: Bool
-  var end: Double { start + Double(file.length) / measuredRate }
+  let clockMap: ClockMap?
+  let mapFrameOffset: Double
+  private let mappedEndHost: Double?
+  var end: Double {
+    if let mappedEndHost { return mappedEndHost }
+    if let clockMap {
+      let endOnMap = Double(file.length) - mapFrameOffset
+      if endOnMap <= 0 { return start }
+      if endOnMap <= Double(clockMap.totalFrames) {
+        return clockMap.hostSeconds(atFrame: endOnMap)
+      }
+      let extra = endOnMap - Double(clockMap.totalFrames)
+      return clockMap.endHostSeconds + extra / measuredRate
+    }
+    return start + Double(file.length) / measuredRate
+  }
 
   init(
     _ url: URL, start: Double = 0, rate measured: Double? = nil, advance: Double = 0,
-    invert: Bool = false
+    invert: Bool = false, clockMap: ClockMap? = nil, ownBounds: (start: Double, end: Double)? = nil
   ) throws {
     self.url = url
     file = try AVAudioFile(forReading: url)
     rate = file.processingFormat.sampleRate
     channels = Int(file.processingFormat.channelCount)
     measuredRate = measured ?? rate
-    self.start = start - advance / measuredRate
+    self.clockMap = clockMap
+    self.mapFrameOffset = advance
+    if let clockMap {
+      let startOnMap = -advance
+      let computedStart: Double
+      if startOnMap >= 0 && startOnMap <= Double(clockMap.totalFrames) {
+        computedStart = clockMap.hostSeconds(atFrame: startOnMap)
+      } else {
+        computedStart = clockMap.startHostSeconds + startOnMap / measuredRate
+      }
+      let endOnMap = Double(file.length) - advance
+      let computedEnd: Double
+      if endOnMap >= 0 && endOnMap <= Double(clockMap.totalFrames) {
+        computedEnd = clockMap.hostSeconds(atFrame: endOnMap)
+      } else {
+        computedEnd = clockMap.endHostSeconds + (endOnMap - Double(clockMap.totalFrames)) / measuredRate
+      }
+      if let ownBounds {
+        self.start = max(computedStart, ownBounds.start)
+        self.mappedEndHost = min(computedEnd, ownBounds.end)
+      } else {
+        self.start = computedStart
+        self.mappedEndHost = computedEnd
+      }
+    } else {
+      self.start = start - advance / measuredRate
+      self.mappedEndHost = nil
+    }
     self.invert = invert
     guard (1...8).contains(channels), (8000...192000).contains(rate), file.length > 0,
-      file.length < 4_200_000_000, abs(measuredRate / rate - 1) < 0.01,
+      abs(measuredRate / rate - 1) < 0.01,
       self.start.isFinite, abs(self.start) <= 86400
     else { throw Failure("Choose audio with 1–8 channels and a valid sample clock.") }
   }
 
-  func render(to target: URL, from time: Double, frames: Int, outputRate: Double, clockRate: Double)
-    throws
-  {
-    guard frames > 0, frames <= 1_040_000_000 / channels else {
-      throw Failure("No usable overlap, or the export exceeds the WAV size limit.")
+  func render(
+    to target: URL, from time: Double, frames: Int, outputRate: Double, clockRate: Double,
+    referenceMap: ClockMap? = nil
+  ) throws {
+    guard frames > 0 else {
+      throw Failure("No usable overlap.")
     }
+    let estimatedBytes = Int64(frames) * Int64(channels) * 4
+    let useRF64 = estimatedBytes >= Writer.rf64ThresholdBytes
+    let nonlinear = clockMap != nil || referenceMap != nil
     let step = measuredRate / clockRate
-    let first = max(0, (time - start) * measuredRate)
-    let kernel = try SampleProjection(step: step, first: first)
+    let maxStep =
+      nonlinear
+      ? max(step, (clockMap?.maxDownsampleRatio ?? 1.0) * (rate / outputRate) * 1.002)
+      : step
+    let first: Double
+    if let clockMap {
+      first = max(0, clockMap.frame(atHostSeconds: time) + mapFrameOffset)
+    } else {
+      first = max(0, (time - start) * measuredRate)
+    }
+    let kernel = try SampleProjection(
+      step: maxStep, first: first, forceSinc: nonlinear)
     let margin = kernel.radius + 1
-    let writer = try Writer(url: target, rate: outputRate, channels: channels)
+    let writer = try Writer(url: target, rate: outputRate, channels: channels, rf64: useRF64)
     defer { writer.close() }
     let page = 8192
-    let capacity = Int(ceil(Double(page) * step)) + 2 * margin + 4
+    let capacity = Int(ceil(Double(page) * maxStep)) + 2 * margin + 16
     guard
       let pcm = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: UInt32(capacity)),
       let data = pcm.floatChannelData
     else { throw Failure("Cannot allocate a sync buffer.") }
     var block = [Float](repeating: 0, count: page * channels)
     var padded = [Float](repeating: 0, count: capacity)
+    var positions = nonlinear ? [Double](repeating: 0, count: page) : []
+
+    let refStartFrame = referenceMap?.frame(atHostSeconds: time) ?? 0
     for index in stride(from: 0, to: frames, by: page) {
       try Task.checkCancellation()
       let count = min(page, frames - index)
-      let pos = first + Double(index) * step
-      let left = Int(floor(pos)) - margin
-      let right = Int(ceil(pos + Double(count - 1) * step)) + margin + 1
+      let left: Int
+      let right: Int
+      var linearPos = 0.0
+      if nonlinear {
+        var minPos = Double.infinity
+        var maxPos = -Double.infinity
+        for j in 0..<count {
+          let hostTime: Double
+          if let referenceMap {
+            hostTime = referenceMap.hostSeconds(atFrame: refStartFrame + Double(index + j))
+          } else {
+            hostTime = time + Double(index + j) / clockRate
+          }
+          let p: Double
+          if let clockMap {
+            p = clockMap.frame(atHostSeconds: hostTime) + mapFrameOffset
+          } else {
+            p = (hostTime - start) * measuredRate
+          }
+          positions[j] = p
+          minPos = min(minPos, p)
+          maxPos = max(maxPos, p)
+        }
+        left = Int(floor(minPos)) - margin
+        right = Int(ceil(maxPos)) + margin + 1
+      } else {
+        linearPos = first + Double(index) * step
+        left = Int(floor(linearPos)) - margin
+        right = Int(ceil(linearPos + Double(count - 1) * step)) + margin + 1
+      }
       let lo = max(0, left)
       let hi = min(Int(file.length), right)
       guard hi > lo, right - left <= capacity else {
@@ -117,17 +203,17 @@ struct PlacedAudio {
       guard pcm.frameLength == UInt32(hi - lo) else { throw Failure("Incomplete audio read.") }
       for c in 0..<channels {
         if kernel.radius == 0 {
-          let start = Int(pos.rounded()) - lo
-          guard start >= 0, start + count <= hi - lo else {
+          let startIdx = Int(linearPos.rounded()) - lo
+          guard startIdx >= 0, startIdx + count <= hi - lo else {
             throw Failure("Incomplete trim boundary.")
           }
-          for j in 0..<count { block[j * channels + c] = data[c][start + j] }
+          for j in 0..<count { block[j * channels + c] = data[c][startIdx + j] }
         } else {
           padded.withUnsafeMutableBufferPointer { buf in
             buf.update(repeating: 0)
             (buf.baseAddress! + (lo - left)).update(from: data[c], count: hi - lo)
             for j in 0..<count {
-              let x = pos - Double(left) + Double(j) * step
+              let x = (nonlinear ? positions[j] : linearPos + Double(j) * step) - Double(left)
               block[j * channels + c] = kernel.sample(buf.baseAddress!, at: x)
             }
           }

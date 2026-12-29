@@ -35,13 +35,17 @@ static UInt32 property(AudioDeviceID id, UInt32 name, UInt32 scope) {
              : result;
 }
 
+static int allowSeparateDefault = 0;
+
 static int safe(void) {
   AudioDeviceID d = property(1, kAudioHardwarePropertyDefaultOutputDevice,
                              kAudioObjectPropertyScopeGlobal);
+  int defaultOk = allowSeparateDefault ||
+                  property(d, kAudioDevicePropertyMute,
+                           kAudioObjectPropertyScopeOutput) == 1;
   return property(device, kAudioDevicePropertyMute,
                   kAudioObjectPropertyScopeOutput) == 1 &&
-         property(d, kAudioDevicePropertyMute,
-                  kAudioObjectPropertyScopeOutput) == 1 &&
+         defaultOk &&
          property(1, kAudioHardwarePropertyDefaultSystemOutputDevice,
                   kAudioObjectPropertyScopeGlobal) == device;
 }
@@ -90,10 +94,16 @@ static OSStatus render(AudioDeviceID id, const AudioTimeStamp *now,
   return 0;
 }
 int main(int argc, char **argv) {
-  if (argc < 2 || argc > 4)
+  int argi = 1;
+  if (argi < argc && strcmp(argv[argi], "--system-speaker") == 0) {
+    allowSeparateDefault = 1;
+    argi++;
+  }
+  int rem = argc - argi;
+  if (rem < 1 || rem > 3)
     return 2;
-  int verify = strcmp(argv[1], "--check") == 0;
-  int seconds = verify ? 1 : atoi(argv[1]);
+  int verify = strcmp(argv[argi], "--check") == 0;
+  int seconds = verify ? 1 : atoi(argv[argi]);
   if (seconds < 1 || seconds > 3600)
     return 2;
   device = property(1, kAudioHardwarePropertyDefaultSystemOutputDevice,
@@ -101,8 +111,8 @@ int main(int argc, char **argv) {
   if (!safe() || property(device, kAudioDevicePropertyTransportType,
                           kAudioObjectPropertyScopeGlobal) !=
                      kAudioDeviceTransportTypeBuiltIn) {
-    fprintf(stderr, "Requires muted default and muted built-in alerts device. "
-                    "No settings were changed.\n");
+    fprintf(stderr, "Requires muted built-in alerts device (and muted default "
+                    "unless --system-speaker is passed). No settings were changed.\n");
     return 3;
   }
   AudioObjectPropertyAddress a = {kAudioDevicePropertyStreamFormat,
@@ -113,13 +123,19 @@ int main(int argc, char **argv) {
       !(f.mFormatFlags & kAudioFormatFlagIsFloat) || f.mBitsPerChannel != 32)
     return 4;
   if (verify) {
-    if(device != property(1,kAudioHardwarePropertyDefaultOutputDevice,kAudioObjectPropertyScopeGlobal))return 9;
-    printf("%.0f %u\n",f.mSampleRate,property(device,kAudioDevicePropertyBufferFrameSize,kAudioObjectPropertyScopeGlobal));
+    if (!allowSeparateDefault &&
+        device != property(1, kAudioHardwarePropertyDefaultOutputDevice,
+                           kAudioObjectPropertyScopeGlobal))
+      return 9;
+    printf("%.0f %u\n", f.mSampleRate,
+           property(device, kAudioDevicePropertyBufferFrameSize,
+                    kAudioObjectPropertyScopeGlobal));
     return 0;
   }
   // Fixed, broadband diagnostic sequence, smoothed and below -96 dBFS.
-  unsigned state = argc == 4 ? (unsigned)atoi(argv[3]) : 145;
-  if (argc >= 3) {
+  unsigned state = rem == 3 ? (unsigned)atoi(argv[argi + 2]) : 145;
+  const char *tracePath = rem >= 2 ? argv[argi + 1] : NULL;
+  if (tracePath) {
     limit = 512 + (size_t)(seconds + 2) * 4096;
     events = calloc(limit, sizeof(Event));
     if (!events)
@@ -154,7 +170,7 @@ int main(int argc, char **argv) {
   if (events) {
     mach_timebase_info_data_t base;
     mach_timebase_info(&base);
-    FILE *trace = fopen(argv[2], "wx");
+    FILE *trace = fopen(tracePath, "wx");
     if (!trace)
       return 7;
     fprintf(trace, "sample,frames,callback_s,scheduled_s,tick\n");

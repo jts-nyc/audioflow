@@ -80,29 +80,48 @@ def distribution(x):
     return {
         label: round(float(value), 6)
         for label, value in zip(
-            ["min", "p05", "median", "p95", "max"],
-            np.percentile(x, [0, 5, 50, 95, 100]),
+            ["min", "p05", "median", "p95", "p99", "max"],
+            np.percentile(x, [0, 5, 50, 95, 99, 100]),
         )
     }
 
 
-def receiver(root, seeds, test):
+def receiver(root, seeds, test, expected_rate=44100, expected_block=512):
     lanes = dict(direct=1, stereo=2, split=8, stress=4)[test]
     y = np.fromfile(root / "frames.f32", dtype="<f4").reshape(-1, lanes)
     blocks = np.loadtxt(root / "events.csv", delimiter=",", ndmin=2)
     wall = blocks[:, 1]
-    check(
-        np.all(blocks[:, 5] == 44100) and np.all(blocks[:, 2] == 512),
-        "Mixed sample rates or block lengths.",
-    )
+    rate = int(blocks[0, 5])
+    block_size = int(blocks[0, 2])
+    if expected_rate is not None:
+        check(
+            np.all(blocks[:, 5] == expected_rate),
+            f"Expected {expected_rate} Hz, saw {np.unique(blocks[:, 5])}.",
+        )
+    else:
+        check(np.all(blocks[:, 5] == rate), "Mixed sample rates.")
+    if expected_block is not None:
+        check(
+            np.all(blocks[:, 2] == expected_block),
+            f"Expected {expected_block}-frame blocks, saw {np.unique(blocks[:, 2])}.",
+        )
+    else:
+        check(np.all(blocks[:, 2] == block_size), "Mixed block lengths.")
     check(
         np.all(np.diff(blocks[:, 0]) == blocks[:-1, 2])
         and len(y) == blocks[-1, 0] + blocks[-1, 2],
         "Incomplete receiver log.",
     )
     check(np.all(np.diff(wall) > 0), "Receiver clock reset.")
+    has_mach = blocks.shape[1] >= 9 and np.all(blocks[:, 6] > 0)
     modes = np.zeros(len(wall), dtype=np.int32)
-    result = dict(frames=len(y), blocks=len(blocks), sources=[])
+    result = dict(
+        frames=len(y),
+        blocks=len(blocks),
+        sampleRateHz=rate,
+        blockFrames=block_size,
+        sources=[],
+    )
     if test == "stress":
         marks = json.loads((root / "marks.json").read_text())
         keys = ["arm", "live", "stop", "stopped"]
@@ -139,7 +158,7 @@ def receiver(root, seeds, test):
         predicted = np.interp(wall[0], source[:, 2], source[:, 0])
         origin = mod + round((predicted - mod) / 262144) * 262144
         check(
-            abs(predicted - origin) < 44100,
+            abs(predicted - origin) < rate,
             "Could not relate the source and receiver clocks.",
         )
         origins.append(origin)
@@ -152,8 +171,22 @@ def receiver(root, seeds, test):
             "No matching source block.",
         )
         ok = blocks[:, 0] >= first
-        elapsed = (wall - source[idx, 2]) * 1000
-        delay = (wall - source[idx, 3] - (at - source[idx, 0]) / 44100) * 1000
+        within_block_s = (at - source[idx, 0]) / rate
+        if has_mach and source.shape[1] >= 5:
+            # Prefer monotonic Mach ticks at both endpoints to avoid wall-clock NTP adjustments.
+            # Render-entry delay measures producer callback entry -> receiver callback entry
+            # (without subtracting within-block sample offset).
+            # Scheduled delivery measures the exact scheduled output time of sample `at`.
+            tb_scale = float(blocks[0, 7]) / float(blocks[0, 8]) * 1e-9
+            rx_ticks = blocks[:, 6].astype(np.int64)
+            src_ticks = source[idx, 4].astype(np.int64)
+            sched_offset_s = source[idx, 3] - source[idx, 2]
+            raw_elapsed_s = (rx_ticks - src_ticks) * tb_scale
+            elapsed = raw_elapsed_s * 1000
+            delay = (raw_elapsed_s - sched_offset_s - within_block_s) * 1000
+        else:
+            elapsed = (wall - source[idx, 2]) * 1000
+            delay = (wall - source[idx, 3] - within_block_s) * 1000
         diagnostics.append(delay)
         row = dict(
             initialFrames=first,

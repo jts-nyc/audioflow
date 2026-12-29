@@ -49,15 +49,33 @@ enum MicRole {
 }
 
 struct PhaseChoice: Codable, Equatable {
-  /// Signed *advance* to apply to the comparison copy. Negative delays it.
+  /// Signed integer *advance* to apply to the comparison copy. Negative delays it.
   let advanceSamples: Int
+  /// Sub-sample advance refined with Blackman-windowed sinc correlation.
+  var advanceSamplesExact: Double? = nil
+  /// Optional acoustic all-pass rotation (frequency Hz + stage count).
+  var allPassFrequencyHz: Double? = nil
+  var allPassStages: Int? = nil
   let invert: Bool
   let correlation: Double
   let agreement: Double
+
+  var effectiveAdvance: Double { advanceSamplesExact ?? Double(advanceSamples) }
+
   var label: String {
-    let action = advanceSamples > 0 ? "Advance" : "Delay"
-    let time = advanceSamples == 0 ? "Keep timing" : "\(action) \(abs(advanceSamples)) samples"
-    return (invert ? "Invert polarity · " : "") + time
+    let exact = effectiveAdvance
+    let action = exact > 0 ? "Advance" : "Delay"
+    let time: String
+    if abs(exact) < 0.005 {
+      time = "Keep timing"
+    } else if abs(exact - exact.rounded()) < 0.01 {
+      time = "\(action) \(Int(abs(exact).rounded())) samples"
+    } else {
+      time = String(format: "%@ %.2f samples", action, abs(exact))
+    }
+    let rotation =
+      allPassFrequencyHz.map { String(format: " · All-pass %.0f Hz", $0) } ?? ""
+    return (invert ? "Invert polarity · " : "") + time + rotation
   }
 }
 
@@ -68,8 +86,10 @@ struct PhaseReport: Codable {
   let times: [Double]
   let correlationAtBaseline: Double
   let baselineSamples: Int
+  var baselineSamplesExact: Double? = nil
   let relativeLevelDB: Double?
   let strongestLag: Int
+  var strongestLagExact: Double? = nil
   let strongestCorrelation: Double
   let attackCorrelation: Double?
   let choices: [PhaseChoice]
@@ -134,18 +154,20 @@ enum PhaseAnalyzer {
 
   static func study(
     _ reference: Signal, _ target: Signal, mode: SoundcheckMode = .drums,
-    protected: Bool = false, baseline: Int = 0, rangeMS: Double? = nil
+    protected: Bool = false, baseline: Int = 0, baselineExact: Double? = nil, rangeMS: Double? = nil
   ) throws -> PhaseReport {
     let rate = reference.rate
-    guard rate == target.rate, abs(Double(baseline)) <= Double(rate) / 2,
+    let exactBase = baselineExact ?? Double(baseline)
+    let intBaseline = Int(exactBase.rounded())
+    guard rate == target.rate, abs(exactBase) <= Double(rate) / 2,
       (0.2...50).contains(rangeMS ?? mode.rangeMS)
     else {
       throw Failure("Use matching sample rates and a search distance of 0.2–50 ms.")
     }
     let radius = max(3, Int(Double(rate) * (rangeMS ?? mode.rangeMS) / 1000))
     let length = rate * (mode == .drums ? 34 : 100) / 1000
-    let lo = max(0, radius - baseline)
-    let hi = min(reference.samples.count, target.samples.count - radius - baseline)
+    let lo = max(0, radius - intBaseline)
+    let hi = min(reference.samples.count, target.samples.count - radius - intBaseline)
     let starts = windows(reference, from: lo, to: hi, length: length, mode: mode)
     let x = shape(reference.samples, rate: rate, low: 50, high: 4500)
     let y = shape(target.samples, rate: rate, low: 50, high: 4500)
@@ -155,12 +177,12 @@ enum PhaseAnalyzer {
     for start in starts {
       try Task.checkCancellation()
       let curve = try Match.curve(
-        x, y, rate: rate, first: start, count: length, radius: radius, expected: baseline)
+        x, y, rate: rate, first: start, count: length, radius: radius, expected: intBaseline)
       guard curve.contains(where: { abs($0) > 1e-6 }) else { continue }
       curves.append(curve)
       used.append(start)
       let levelA = x[start..<(start + length)].reduce(0.0) { $0 + Double($1) * Double($1) }
-      let levelB = y[(start + baseline)..<(start + baseline + length)].reduce(0.0) {
+      let levelB = y[(start + intBaseline)..<(start + intBaseline + length)].reduce(0.0) {
         $0 + Double($1) * Double($1)
       }
       if levelA > 0 && levelB > 0 { levels.append(10 * log10(levelB / levelA)) }
@@ -190,17 +212,39 @@ enum PhaseAnalyzer {
     if referenceClips || targetClips {
       notes.append("At least one input reached full scale. Try a cleaner passage.")
     }
+
+    func refineExactLag(at index: Int, sign: Double) -> Double {
+      let intShift = index - radius + intBaseline
+      guard index > 0 && index < center.count - 1 else { return Double(intShift) }
+      var deltas = [Double]()
+      for (wIdx, _) in used.enumerated() {
+        let localScore = curves[wIdx][index]
+        guard (localScore < 0) == (sign < 0), abs(localScore) > 0.2 else { continue }
+        let ref = Match.refineCurvePeak(curves[wIdx], peak: index)
+        if abs(ref.coefficient) > 0.2 {
+          deltas.append(ref.delta)
+        }
+      }
+      guard !deltas.isEmpty else { return Double(intShift) }
+      let med = median(deltas)
+      return Double(intShift) + (abs(med) < 0.001 ? 0.0 : med)
+    }
+
+    let exactStrongest = refineExactLag(at: peak, sign: center[peak])
     var candidates = [PhaseChoice]()
-    func add(_ index: Int) {
+    func add(_ index: Int, refine: Bool = true) {
       let invert = center[index] < 0
-      let value = index - radius + baseline
+      let value = index - radius + intBaseline
       if candidates.contains(where: { $0.advanceSamples == value && $0.invert == invert }) {
         return
       }
       let supporting = curves.filter { ($0[index] < 0) == invert && abs($0[index]) > 0.2 }.count
+      let exact = refine ? refineExactLag(at: index, sign: center[index]) : Double(value)
       candidates.append(
         PhaseChoice(
-          advanceSamples: value, invert: invert, correlation: abs(center[index]),
+          advanceSamples: value,
+          advanceSamplesExact: exact,
+          invert: invert, correlation: abs(center[index]),
           agreement: Double(supporting) / Double(curves.count)))
     }
     add(peak)
@@ -215,15 +259,48 @@ enum PhaseAnalyzer {
     }) {
       add(opposite)
     }
-    if center[radius] < -0.3 { add(radius) }
+    if center[radius] < -0.3 { add(radius, refine: false) }
     let ambiguous = !others.isEmpty
+    // Offer an optional 1-stage first-order all-pass audition choice when
+    // phase rotation improves over zero-delay baseline correlation.
+    if !locked && !mode.analysisOnly && !candidates.isEmpty {
+      let apFreq = mode == .drums ? 180.0 : 320.0
+      if let filter = try? AllPassFilter(frequencyHz: apFreq, sampleRate: rate) {
+        let rotated = filter.apply(target.samples, stages: 1)
+        let shapedRot = shape(rotated, rate: rate, low: 50, high: 4500)
+        var rotScores = [Double]()
+        rotScores.reserveCapacity(used.count)
+        for start in used {
+          let c = try Match.curve(
+            x, shapedRot, rate: rate, first: start, count: length, radius: 2,
+            expected: intBaseline)
+          rotScores.append(c[2])
+        }
+        let rotMedian = median(rotScores)
+        let baseAbs = abs(center[radius])
+        if abs(rotMedian) >= 0.45 && abs(rotMedian) > baseAbs + 0.05 {
+          let rotInvert = rotMedian < 0
+          let matching = rotScores.filter { ($0 < 0) == rotInvert && abs($0) > 0.2 }.count
+          let rotAgree = Double(matching) / Double(max(1, rotScores.count))
+          candidates.append(
+            PhaseChoice(
+              advanceSamples: intBaseline,
+              advanceSamplesExact: exactBase,
+              allPassFrequencyHz: apFreq,
+              allPassStages: 1,
+              invert: rotInvert,
+              correlation: abs(rotMedian),
+              agreement: rotAgree))
+        }
+      }
+    }
     var bright: Double?
     if score >= 0.3, !locked {
       let a = shape(reference.samples, rate: rate, low: 900, high: 11000)
       let b = shape(target.samples, rate: rate, low: 900, high: 11000)
       let scores = try used.map { start in
         try Match.curve(
-          a, b, rate: rate, first: start, count: length, radius: radius, expected: baseline)[peak]
+          a, b, rate: rate, first: start, count: length, radius: radius, expected: intBaseline)[peak]
       }
       bright = median(scores)
     }
@@ -243,6 +320,7 @@ enum PhaseAnalyzer {
     }
     let aligned =
       reliable && !locked && !ambiguous && candidates.first?.advanceSamples == 0
+      && abs(candidates.first?.effectiveAdvance ?? 0) < 0.05
       && candidates.first?.invert == false
     if aligned {
       notes.append("The strongest repeatable match is at the original timing and polarity.")
@@ -258,9 +336,11 @@ enum PhaseAnalyzer {
     return PhaseReport(
       mode: mode, sampleRate: rate, windows: curves.count,
       times: used.map { Double($0) / Double(rate) },
-      correlationAtBaseline: center[radius], baselineSamples: baseline,
+      correlationAtBaseline: center[radius], baselineSamples: intBaseline,
+      baselineSamplesExact: exactBase,
       relativeLevelDB: levels.isEmpty ? nil : median(levels),
-      strongestLag: lag + baseline, strongestCorrelation: center[peak], attackCorrelation: bright,
+      strongestLag: lag + intBaseline, strongestLagExact: exactStrongest,
+      strongestCorrelation: center[peak], attackCorrelation: bright,
       choices: locked || !reliable || aligned ? [] : candidates, confidence: confidence,
       protected: locked, notes: notes)
   }

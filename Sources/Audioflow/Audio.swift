@@ -50,34 +50,113 @@ struct Report: Codable {
   }
 }
 
-// Each block becomes immutable after delivery. A save holds references to the
-// selected blocks while the producer continues evicting older ones.
+/// Fixed-capacity slab ring for rolling PCM history. Steady-state appends pack
+/// into preallocated slabs and recycle unshared evicted buffers via Swift COW
+/// without overwriting any slab leased to an in-flight snapshot or preview.
 struct History {
+  private struct Slab {
+    var storage: [Float]
+    var start: Int
+    var end: Int
+    var count: Int { end - start }
+    var slice: ArraySlice<Float> { storage[start..<end] }
+  }
+
   let capacity: Int
-  private var blocks = [ArraySlice<Float>]()
+  let channels: Int
+  private let slabSize: Int
+  private var slabs = [Slab]()
+  private var pool = [[Float]]()
   private var head = 0
   private(set) var count = 0
-  init(capacity: Int) { self.capacity = capacity }
+
+  init(capacity: Int, channels: Int = 1, slabSize: Int = 8192) {
+    let ch = max(1, channels)
+    self.channels = ch
+    let alignedCap = max(ch, (max(ch, capacity) / ch) * ch)
+    self.capacity = alignedCap
+    let rawSlab = max(ch, min(alignedCap, slabSize))
+    self.slabSize = max(ch, (rawSlab / ch) * ch)
+  }
+
+  private mutating func acquireSlab() -> [Float] {
+    if var recycled = pool.popLast() {
+      recycled.removeAll(keepingCapacity: true)
+      return recycled
+    }
+    var fresh = [Float]()
+    fresh.reserveCapacity(slabSize)
+    return fresh
+  }
+
+  private mutating func sealTailIfNeeded() {
+    guard head < slabs.count else { return }
+    let idx = slabs.count - 1
+    if slabs[idx].end < slabs[idx].storage.capacity {
+      // Mark sealed by shrinking logical capacity tracking on next append via
+      // sealed flag—represented cleanly by ensuring ordered snapshots never
+      // mutate a published slab.
+      sealedTail = true
+    }
+  }
+
+  private var sealedTail = false
 
   mutating func append(_ chunk: ArraySlice<Float>) {
-    let block = Array(chunk.suffix(capacity))
-    blocks.append(block[...])
-    count += block.count
-    while count > capacity {
-      let trim = min(count - capacity, blocks[head].count)
+    let alignedLen = (chunk.count / channels) * channels
+    guard alignedLen > 0 else { return }
+    let alignedChunk = chunk.prefix(alignedLen)
+    var input = alignedChunk.count > capacity ? alignedChunk.suffix(capacity) : alignedChunk
+    while !input.isEmpty {
+      if head == slabs.count || sealedTail || slabs[slabs.count - 1].end >= slabSize {
+        var buf = acquireSlab()
+        let take = min(slabSize, input.count)
+        let prefix = input.prefix(take)
+        buf.append(contentsOf: prefix)
+        slabs.append(Slab(storage: buf, start: 0, end: take))
+        sealedTail = false
+        count += take
+        input = input.dropFirst(take)
+      } else {
+        let idx = slabs.count - 1
+        let room = slabSize - slabs[idx].end
+        let take = min(room, input.count)
+        let prefix = input.prefix(take)
+        slabs[idx].storage.append(contentsOf: prefix)
+        slabs[idx].end += take
+        count += take
+        input = input.dropFirst(take)
+      }
+    }
+    while count > capacity, head < slabs.count {
+      let excess = count - capacity
+      let alignedExcess = ((excess + channels - 1) / channels) * channels
+      let trim = min(alignedExcess, slabs[head].count)
       count -= trim
-      blocks[head] = blocks[head].dropFirst(trim)
-      if blocks[head].isEmpty {
-        blocks[head] = []
+      slabs[head].start += trim
+      if slabs[head].count == 0 {
+        let evicted = slabs[head].storage
+        slabs[head].storage = []
+        if evicted.capacity == slabSize && pool.count < 8 {
+          pool.append(evicted)
+        }
         head += 1
       }
     }
     if head > 1024 {
-      blocks.removeFirst(head)
+      slabs.removeFirst(head)
       head = 0
     }
   }
-  var ordered: [ArraySlice<Float>] { Array(blocks[head...]) }
+
+  mutating func snapshotBlocks() -> [ArraySlice<Float>] {
+    sealTailIfNeeded()
+    return Array(slabs[head...].map(\.slice))
+  }
+
+  var ordered: [ArraySlice<Float>] {
+    Array(slabs[head...].map(\.slice))
+  }
 }
 
 struct Snapshot {
@@ -91,7 +170,9 @@ struct Snapshot {
 
   func write(to folder: URL) throws -> Track {
     let url = folder.appendingPathComponent(file)
-    let writer = try Writer(url: url, rate: rate, channels: channels)
+    let estimatedBytes = blocks.reduce(Int64(0)) { $0 + Int64($1.count) * 4 }
+    let writer = try Writer(
+      url: url, rate: rate, channels: channels, rf64: estimatedBytes >= Writer.rf64ThresholdBytes)
     for chunk in blocks { try writer.write(chunk) }
     writer.close()
     let clock = archive?.save(url, rate: rate)
@@ -109,10 +190,17 @@ struct Track: Codable {
 }
 
 final class Writer {
+  /// Switch to Apple's RF64-capable WAVE container (RIFF below 4 GB, automatic
+  /// RF64+ds64 promotion past 4 GB) whenever estimated payload approaches 4 GB.
+  static let rf64ThresholdBytes: Int64 = 3_800_000_000
+
   let format: AVAudioFormat
+  let usesRF64: Bool
   private let file: AVAudioFile
   private var converter: AVAudioConverter?
-  init(url: URL, rate: Double, channels: Int) throws {
+  private var reusablePCM: AVAudioPCMBuffer?
+
+  init(url: URL, rate: Double, channels: Int, rf64: Bool = false) throws {
     guard let format = Self.pcm(rate: rate, channels: channels)
     else {
       throw Failure("Invalid sample rate or channel count.")
@@ -122,6 +210,7 @@ final class Writer {
       guard channels <= 2 else {
         throw Failure("For meeting audio, select one or two hardware channels.")
       }
+      self.usesRF64 = false
       let encoderRate: Double = [44100.0, 48000.0].contains(rate) ? rate : 48000
       guard
         let input = AVAudioFormat(
@@ -142,8 +231,12 @@ final class Writer {
           AVNumberOfChannelsKey: channels, AVEncoderBitRateKey: channels * 96000,
         ])
     } else {
+      self.usesRF64 = rf64
       var settings = format.settings
       settings[AVLinearPCMIsNonInterleaved] = false
+      if rf64 {
+        settings[AVAudioFileTypeKey] = kAudioFileRF64Type
+      }
       file = try AVAudioFile(forWriting: url, settings: settings)
     }
   }
@@ -162,17 +255,40 @@ final class Writer {
 
   func close() { file.close() }
 
+  private func buffer(for frames: Int) throws -> AVAudioPCMBuffer {
+    let needed = UInt32(frames)
+    if let existing = reusablePCM, existing.frameCapacity >= needed {
+      existing.frameLength = needed
+      return existing
+    }
+    let capacity = max(needed, 8192)
+    guard let created = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else {
+      throw Failure("Cannot allocate audio buffer.")
+    }
+    created.frameLength = needed
+    reusablePCM = created
+    return created
+  }
+
   func write(_ samples: ArraySlice<Float>) throws {
     let channels = Int(format.channelCount)
     let frames = samples.count / channels
     guard frames > 0 else { return }
-    guard let block = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: UInt32(frames)),
-      let data = block.floatChannelData
-    else { throw Failure("Cannot allocate audio buffer.") }
-    block.frameLength = UInt32(frames)
-    for channel in 0..<channels {
-      for i in 0..<frames {
-        data[channel][i] = samples[samples.startIndex + i * channels + channel]
+    let block = try buffer(for: frames)
+    guard let data = block.floatChannelData else {
+      throw Failure("Cannot allocate audio buffer.")
+    }
+    if channels == 1 {
+      samples.withUnsafeBufferPointer { src in
+        if let base = src.baseAddress {
+          data[0].update(from: base, count: frames)
+        }
+      }
+    } else {
+      for channel in 0..<channels {
+        for i in 0..<frames {
+          data[channel][i] = samples[samples.startIndex + i * channels + channel]
+        }
       }
     }
     if let converter {
@@ -206,6 +322,7 @@ final class TrackInput {
   let rate: Double
   let channels: Int
   let url: URL
+  let ringMlocked: Bool
   private let ring: OpaquePointer
   private var callback: AudioDeviceIOProcID?
   private var scratch: [Float]
@@ -244,28 +361,30 @@ final class TrackInput {
     else {
       throw Failure("Input must supply 1–8 channels of Float32 PCM at 8–192 kHz.")
     }
-    let bytes = Int(rate) * channels * 4
-    guard
-      !keepAudio || url.pathExtension == "m4a"
-        || bytes * (buffer > 0 ? buffer : seconds) < 4_200_000_000
-    else {
-      throw Failure("Recording exceeds WAV size limit. Shorten the session.")
-    }
+    let bytesPerSecond = Int64(rate) * Int64(channels) * 4
+    let estimatedBytes = bytesPerSecond * Int64(buffer > 0 ? buffer : seconds)
+    let useRF64 = url.pathExtension != "m4a" && estimatedBytes >= Writer.rf64ThresholdBytes
     if buffer > 0 {
-      guard buffer * bytes <= 512_000_000 else { throw Failure("Reduce the rolling window size.") }
-      history = History(capacity: buffer * bytes / 4)
+      guard estimatedBytes <= 512_000_000 else {
+        throw Failure("Reduce the rolling window size.")
+      }
+      history = History(capacity: Int(estimatedBytes / 4), channels: channels)
     } else if keepAudio {
-      writer = try Writer(url: url, rate: rate, channels: channels)
+      writer = try Writer(url: url, rate: rate, channels: channels, rf64: useRF64)
     }
     self.rate = rate
     self.channels = channels
     clock = CaptureClock(rate: rate, buffer: buffer, url: keepAudio ? url : nil)
     scratch = Array(repeating: 0, count: 8192 * channels)
-    guard let r = af_create(UInt32(channels), UInt32(rate * 2)) else {
+    let ringFrames = UInt32(rate * 2)
+    // Size stamp queue for down to 12-frame callbacks across the full 2-second ring.
+    let stampCapacity = max(UInt32(256), ringFrames / 12 + 128)
+    guard let r = af_create_sized(UInt32(channels), ringFrames, stampCapacity) else {
       throw Failure("Allocation failed.")
     }
     if !selection.isEmpty { af_select(r, UInt32(available), selection.map { UInt32($0 - 1) }) }
     ring = r
+    ringMlocked = af_ring_mlocked(r)
   }
 
   func start() throws {
@@ -283,7 +402,7 @@ final class TrackInput {
 
   func drain() throws {
     peak = 0
-    // Bound each run-loop pass even if the producer outpaces disk I/O.
+    // Bound each drain pass even if the producer outpaces disk I/O.
     for _ in 0...Int(rate * 2 / 8192) {
       let frames = Int(af_read(ring, &scratch, 8192))
       if frames == 0 { break }
@@ -309,12 +428,15 @@ final class TrackInput {
   }
 
   func snapshot(start: UInt64) throws -> Snapshot {
-    guard let history, history.count > 0 else { throw Failure("No frames buffered yet.") }
-    let skipped = totalFrames - history.count / channels
+    guard history != nil, let count = history?.count, count > 0 else {
+      throw Failure("No frames buffered yet.")
+    }
+    let blocks = history!.snapshotBlocks()
+    let skipped = totalFrames - count / channels
     let archive = clock.snapshot(ring, start: start, first: skipped)
     return Snapshot(
       file: url.lastPathComponent, rate: rate, channels: channels,
-      blocks: history.ordered,
+      blocks: blocks,
       offset: archive.clock.placement ?? (offset(start) + Double(skipped) / rate),
       dropped: af_drops(ring), archive: archive)
   }

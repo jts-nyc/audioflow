@@ -45,7 +45,7 @@ extension Job {
 }
 
 enum Option: String, CaseIterable {
-  case id, pids, mic, input, channels, seconds, buffer, locale, offset, split
+  case id, pids, mic, input, channels, seconds, buffer, locale, offset, split, ioFrames
 
   var schema: JSON {
     switch self {
@@ -67,6 +67,12 @@ enum Option: String, CaseIterable {
         "type": "boolean", "default": false,
         "description":
           "One stereo pair per app, in PID order. Requires 2–4 apps and a restart to change them.",
+      ]
+    case .ioFrames:
+      return [
+        "type": "integer", "minimum": 14, "maximum": 4096,
+        "description":
+          "Optional virtual aggregate I/O buffer size in frames (14–4096). Leaves hardware devices unchanged when omitted.",
       ]
     case .mic:
       return [
@@ -101,6 +107,7 @@ enum Option: String, CaseIterable {
         && numbers.allSatisfy { (1...Int(Int32.max)).contains($0) }
     case .mic, .split:
       return (value as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() } ?? false
+    case .ioFrames: return integer(value).map { (14...4096).contains($0) } ?? false
     case .seconds: return integer(value).map { (1...7200).contains($0) } ?? false
     case .buffer: return integer(value).map { (0...600).contains($0) } ?? false
     case .locale:
@@ -137,12 +144,13 @@ struct Command {
       name: "start",
       description:
         "Record requested app PIDs and/or explicitly requested default input to separate local tracks. Starts a bounded session. Check phase.",
-      required: [.seconds], optional: [.pids, .mic, .input, .channels, .buffer], readOnly: false),
+      required: [.seconds], optional: [.pids, .mic, .input, .channels, .buffer, .ioFrames],
+      readOnly: false),
     Command(
       name: "route",
       description:
         "Expose app audio on this Mac until stopped or timed out. Stereo mix by default. Use split for separate stereo pairs.",
-      required: [.seconds, .pids], optional: [.split], readOnly: false),
+      required: [.seconds, .pids], optional: [.split, .ioFrames], readOnly: false),
     Command(
       name: "switch",
       description:
@@ -222,7 +230,7 @@ struct Command {
         pids: pids, mic: args["mic"] as? Bool ?? false, seconds: args["seconds"] as! Int,
         buffer: args["buffer"] as? Int ?? 0, routing: name == "route",
         device: args["input"] as? String, channels: args["channels"] as? [Int] ?? [],
-        split: args["split"] as? Bool ?? false
+        split: args["split"] as? Bool ?? false, ioFrames: args["ioFrames"] as? Int
       ).result()
     default: break
     }

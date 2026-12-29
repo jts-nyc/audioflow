@@ -11,6 +11,10 @@ struct SyncResult: Codable {
   let sourceSteps: [Double]
   let inverted: [Bool]
   let basis: String
+  var clockModel: String? = nil
+  var clockKnots: [Int]? = nil
+  var clockMapKnots: [[ClockMap.Knot]]? = nil
+  var maxClockResidualFrames: Double? = nil
 }
 
 enum SyncExport {
@@ -23,13 +27,23 @@ enum SyncExport {
     return url
   }
 
-  static func render(_ sources: [PlacedAudio], in destination: URL, basis: String) throws
-    -> SyncResult
-  {
+  static func render(
+    _ sources: [PlacedAudio], in destination: URL, basis: String,
+    clockModel: String? = nil, clockKnots: [Int]? = nil,
+    clockMapKnots: [[ClockMap.Knot]]? = nil, maxClockResidualFrames: Double? = nil
+  ) throws -> SyncResult {
     guard (2...16).contains(sources.count), let reference = sources.first,
       let start = sources.map(\.start).max(), let end = sources.map(\.end).min(), end > start
     else { throw Failure("Select tracks with overlapping audio.") }
-    let frames = Int(floor((end - start) * reference.measuredRate + 0.000001))
+    let frames: Int
+    if let refMap = reference.clockMap {
+      let f0 = refMap.frame(atHostSeconds: start)
+      let f1 = refMap.frame(atHostSeconds: end)
+      frames = Int(floor(f1 - f0 + 0.000001))
+    } else {
+      frames = Int(floor((end - start) * reference.measuredRate + 0.000001))
+    }
+    guard frames > 0 else { throw Failure("Select tracks with overlapping audio.") }
     let folder = try newFolder(in: destination, name: "Aligned")
     var completed = false
     defer { if !completed { try? FileManager.default.removeItem(at: folder) } }
@@ -39,14 +53,21 @@ enum SyncExport {
       let file = "\(i + 1) · \(name).wav"
       try source.render(
         to: folder.appendingPathComponent(file), from: start, frames: frames,
-        outputRate: reference.rate, clockRate: reference.measuredRate)
+        outputRate: reference.rate, clockRate: reference.measuredRate,
+        referenceMap: reference.clockMap)
       files.append(file)
     }
     let result = SyncResult(
       folder: folder, files: files, sampleRate: reference.rate, frames: frames,
-      start: start, sourceStartFrames: sources.map { (start - $0.start) * $0.measuredRate },
+      start: start,
+      sourceStartFrames: sources.map { src in
+        if let m = src.clockMap { return m.frame(atHostSeconds: start) + src.mapFrameOffset }
+        return (start - src.start) * src.measuredRate
+      },
       sourceSteps: sources.map { $0.measuredRate / reference.measuredRate },
-      inverted: sources.map(\.invert), basis: basis)
+      inverted: sources.map(\.invert), basis: basis,
+      clockModel: clockModel, clockKnots: clockKnots, clockMapKnots: clockMapKnots,
+      maxClockResidualFrames: maxClockResidualFrames)
     try JSONEncoder().encode(result).write(
       to: folder.appendingPathComponent("alignment.json"), options: .atomic)
     completed = true
@@ -61,6 +82,12 @@ enum SyncExport {
     let shared = job.sharedAppClock == true && job.targets.count > 1
     let appsOnly = shared && job.input == nil
     var placed = [PlacedAudio]()
+    var usedPiecewise = false
+    var knotCounts = [Int]()
+    var mapKnotsList = [[ClockMap.Knot]]()
+    var maxResidual = 0.0
+    var sharedMap: ClockMap?
+    var sharedAnchorOffset: Double?
     for (i, track) in job.tracks.enumerated() {
       let url = try track.original(in: folder)
       guard url.pathExtension == "wav", track.report.droppedFrames == 0, let clock = track.timing,
@@ -81,20 +108,70 @@ enum SyncExport {
         same
         ? (track.offset - job.tracks[0].offset) * track.report.sampleRate / measured
           + (placed.first?.start ?? host) : host
-      let source = try PlacedAudio(url, start: position, rate: measured)
+      let probeFile = try AVAudioFile(forReading: url)
+      let fileLength = probeFile.length
+      var map: ClockMap? = nil
+      var mapAdvance = 0.0
+      var ownBounds: (start: Double, end: Double)? = nil
+      if !appsOnly {
+        if same, let sharedMap, let anchorOffset = sharedAnchorOffset {
+          // Always validate this track's own sidecar clock log (never skip
+          // integrity verification or mask a missing/corrupt companion file),
+          // and compute mapAdvance relative to the exact sharedMap anchor!
+          let ownMap = try ClockMap.load(for: url, clock: clock, frames: fileLength)
+          map = sharedMap
+          mapAdvance = (anchorOffset - track.offset) * track.report.sampleRate
+          ownBounds = (ownMap.startHostSeconds, ownMap.endHostSeconds)
+          knotCounts.append(sharedMap.knots.count)
+          mapKnotsList.append(sharedMap.knots)
+          maxResidual = max(maxResidual, ownMap.maxResidualFrames)
+        } else {
+          do {
+            try clock.checkFit(for: url, frames: fileLength)
+            knotCounts.append(0)
+            mapKnotsList.append([])
+          } catch {
+            // Smooth nonlinear thermal drift falls back to validated monotone
+            // cubic Hermite clock mapping; hard discontinuities still fail.
+            let fitted = try ClockMap.load(for: url, clock: clock, frames: fileLength)
+            map = fitted
+            if same {
+              sharedMap = fitted
+              sharedAnchorOffset = track.offset
+            }
+            usedPiecewise = true
+            knotCounts.append(fitted.knots.count)
+            mapKnotsList.append(fitted.knots)
+            maxResidual = max(maxResidual, fitted.maxResidualFrames)
+          }
+        }
+      }
+      let source = try PlacedAudio(
+        url, start: position, rate: measured, advance: mapAdvance, clockMap: map,
+        ownBounds: ownBounds)
       guard source.rate == track.report.sampleRate, source.channels == track.report.peaks.count,
         abs(Double(source.file.length) - track.report.seconds * source.rate) < 0.01
       else {
         throw Failure("An original track changed. Its clock data cannot be applied.")
       }
-      if !appsOnly { try clock.checkFit(for: url, frames: source.file.length) }
       placed.append(source)
     }
+    let model =
+      appsOnly
+      ? "shared-sample-counter"
+      : usedPiecewise ? "piecewise-hermite" : "constant-rate"
+    let basis =
+      appsOnly
+      ? "Shared device sample counters"
+      : usedPiecewise
+        ? "Validated piecewise-smooth host clock map. Verify electronic latency with a probe."
+        : "Estimated host clock fit. Verify electronic latency with a probe."
     return try render(
-      placed, in: folder,
-      basis: appsOnly
-        ? "Shared device sample counters"
-        : "Estimated host clock fit. Verify electronic latency with a probe.")
+      placed, in: folder, basis: basis,
+      clockModel: model,
+      clockKnots: usedPiecewise ? knotCounts : nil,
+      clockMapKnots: usedPiecewise ? mapKnotsList : nil,
+      maxClockResidualFrames: usedPiecewise ? maxResidual : nil)
   }
 }
 

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleExecutable</key>
+  <string>AudioflowDriver</string>
+  <key>CFBundleIdentifier</key>
+  <string>io.github.jts-nyc.Audioflow.Driver</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>AudioflowDriver</string>
+  <key>CFBundlePackageType</key>
+  <string>BNDL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>0.5.0</string>
+  <key>CFBundleVersion</key>
+  <string>5</string>
+  <key>CFPlugInFactories</key>
+  <dict>
+    <key>A1F0D210-7C4E-4B9E-8F20-00AF00000001</key>
+    <string>AudioflowDriverCreate</string>
+  </dict>
+  <key>CFPlugInTypes</key>
+  <dict>
+    <key>443ABAB8-E7B3-491A-B985-BEB9187030DB</key>
+    <array>
+      <string>A1F0D210-7C4E-4B9E-8F20-00AF00000001</string>
+    </array>
+  </dict>
+  <key>AudioServerPlugIn_MachServices</key>
+  <array>
+    <string>io.github.jts-nyc.Audioflow.HALBroker</string>
+  </array>
+</dict>
+</plist>

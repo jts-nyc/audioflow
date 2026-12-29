@@ -47,6 +47,9 @@ struct Calibration: Codable {
   let driftPPM: Double?
   let warnings: [String]
   let stable: Bool
+  /// Tight sub-9 us interaural precision qualification (<= min(0.4, 9e-6 * rate) samples).
+  var precisionTargetSamples: Double? = nil
+  var subNineMicrosecond: Bool? = nil
 
   static func measure(
     _ reference: Signal, _ target: Signal, probe: Bool = false,
@@ -120,11 +123,15 @@ struct Calibration: Codable {
         }
       }
     }
+    let targetSamples = min(0.4, 9e-6 * Double(rate))
+    let isStable = issues.isEmpty
+    let meetsITD = isStable && spread.map { $0 <= targetSamples } == true
     return Calibration(
       sampleRate: rate, matches: matches, acceptedWindows: valid.count,
       lagSamples: lag, milliseconds: lag.map { 1000 * $0 / Double(rate) },
       inverted: signs.count == 1 ? signs.first : nil, spreadSamples: spread,
-      driftPPM: slopes.isEmpty ? nil : median(slopes), warnings: issues, stable: issues.isEmpty)
+      driftPPM: slopes.isEmpty ? nil : median(slopes), warnings: issues, stable: isStable,
+      precisionTargetSamples: targetSamples, subNineMicrosecond: meetsITD)
   }
 }
 
@@ -182,6 +189,18 @@ struct CalibrationProfile: Codable, Identifiable {
     let evidence = try verify(reference: reference, returnURL: target, lag: lag)
     return try SyncExport.render(
       [a, b], in: folder, basis: "Measured electronic path • \(path) • \(evidence)")
+  }
+
+  func exactBaseline(rate: Int, reference: Int, target: Int) throws -> Double {
+    guard result.stable, result.warnings.isEmpty, result.sampleRate == rate,
+      referenceChannel == reference,
+      returnChannel == target, let lag = result.lagSamples, abs(lag) <= Double(rate) / 2,
+      (result.spreadSamples ?? 2) <= 1, result.acceptedWindows >= 3
+    else {
+      throw Failure(
+        "The calibration must be stable and match the selected sample rate and channels.")
+    }
+    return lag
   }
 
   private func verify(reference: URL, returnURL: URL, lag: Double) throws -> String {

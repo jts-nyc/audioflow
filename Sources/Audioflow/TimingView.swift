@@ -255,7 +255,9 @@ struct TimingView: View {
       HStack(spacing: 18) {
         Text(String(format: "At baseline  %+.2f", r.correlationAtBaseline))
         Text(
-          String(format: "Strongest  %+.2f at %+d samples", r.strongestCorrelation, r.strongestLag))
+          String(
+            format: "Strongest  %+.2f at %+.2f samples",
+            r.strongestCorrelation, r.strongestLagExact ?? Double(r.strongestLag)))
         if let db = r.relativeLevelDB { Text(String(format: "Level  %+.1f dB", db)) }
       }.font(.callout.monospacedDigit())
       ForEach(r.notes, id: \.self) { text in
@@ -283,7 +285,7 @@ struct TimingView: View {
               Text(
                 String(
                   format: "%+.3f ms  ·  %.2f",
-                  1000 * Double(c.advanceSamples) / Double(r.sampleRate), c.correlation)
+                  1000 * c.effectiveAdvance / Double(r.sampleRate), c.correlation)
               )
               .foregroundStyle(.secondary).monospacedDigit()
             }.contentShape(Rectangle())

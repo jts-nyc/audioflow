@@ -103,19 +103,21 @@ The buffer holds uncompressed audio in memory. At 48 kHz, five minutes of stereo
 
 **For performers, keep the original monitoring path.** Recording a copy leaves that path in place. Monitoring through a new virtual input includes the receiver’s buffering.
 
-We tested on one M1 Max Mac with muted built-in output, REAPER 7.85, 44.1 kHz and 512-frame callbacks. The figures below cover digital signals. Physical monitoring and low-buffer interface tests are open.
+We tested on one M1 Max Mac with muted built-in output (`44.1 kHz / 512` frames), REAPER 7.85, and deterministic software fixtures. Physical analog monitoring latency still requires an external interface loopback test.
 
 | What we measured | Result |
 | --- | --- |
-| Adding four rolling buffers to an active eight-channel route | Largest absolute change in median delivery time **0.0234 ms**. No sample breaks during nine arm, inspect, save, align and stop cycles. |
-| Changing the source on an open stereo input | Longest measured silence or overlap **10.8 ms** in 36 changes. The new source reached the receiver 207–266 ms after the command began. |
-| Delivery to REAPER’s first track effect | **11.64–11.68 ms** per-run medians from the scheduled output time of the first sample. A direct Core Audio receiver measured **11.62–11.66 ms**. |
-| Four apps on one stereo output clock | **0 samples of skew** across all four stereo pairs in three REAPER tests. One run started with a silent block. |
-| Recorded placement in REAPER | Three fresh routes landed **474–522 samples early**. A separate calibration per route left **0 samples** of residual offset on all 42 held-back markers. |
+| Adding four rolling buffers to an active eight-channel route | Largest absolute change in median delivery time **0.0234 ms** (`−0.0117 ms` with the off-main capture queue). No sample breaks during arm, inspect, save, align and stop cycles. |
+| Changing the source on an open stereo input | Longest measured silence or overlap **10.8 ms** in 36 driverless changes (207–266 ms to new signal). Tier 2 `AFSwitch` enforces a click-free raised-cosine zero barrier with **0 mixed samples**. |
+| Delivery at 512-frame hardware default | **11.64–11.68 ms** REAPER medians; **11.62–11.66 ms** direct receiver. |
+| Delivery with opt-in `--io-frames` (driverless, built-in speakers verified `44.1 kHz / 512` before & after) | **0.694–0.702 ms** median at `32` frames (`p99 0.721 ms`); **0.330–0.339 ms** median at `16` frames (`max 0.448 ms`, stereo & 8-channel REAPER, `0` underruns); **0.284 ms** median at `14` frames direct. |
+| Four apps on one stereo output clock | **0 samples of skew** across all four stereo pairs in REAPER at 512, 32 and 16 frames. |
+| Recorded placement in REAPER (matched 512-frame path) | Three fresh routes landed **474–522 samples early**. A separate calibration per route left **0 samples** of residual offset on all 42 held-back markers. |
+| Causal SIMD DSP (`AFCausalFIR` & 8-ch 6-layer residual TCN, 0 lookahead) | NEON **0.167–0.542 µs** (64/128-tap FIR) and **1.083–2.083 µs** (TCN) p50 at 16–32 frames, `0` net heap growth after warmup, `0` iterations over 44.1/48/96 kHz block budgets. |
 
-One block at this setting lasts 11.61 ms. The 2 ms delivery target remains unmet. Callback jitter also exceeds 0.1 ms in some runs. The passive target of at most 0.1 ms added delay still needs an external measurement. **Recalibrate whenever a route reopens**, even with identical settings.
+Driverless `--io-frames` meets the ≤ 1 ms digital virtual-input target on median and `p99` (`16`- and `14`-frame maxima also stayed `< 0.45 ms`, while the `32`-frame 8-channel REAPER run had one `1.075 ms` outlier block). Keep buffer sizes matched when running same-DAW duplex playback and recording, and **recalibrate whenever a route reopens**. Physical monitoring latency (`≤ 0.5 ms` ceiling) still needs an external hardware measurement.
 
-[Measurements, baselines and limitations](docs/performance.md) · [Per-run data](docs/benchmarks/macos-0.4.json) · [Reproduce the tests](scripts/benchmarks/README.md)
+[Measurements, baselines and limitations](docs/performance.md) · [512-frame baseline](docs/benchmarks/macos-0.4.json) · [Low-buffer & Tier 2 data](docs/benchmarks/macos-lowbuffer-0.5.json) · [Reproduce the tests](scripts/benchmarks/README.md)
 
 ## Privacy and control
 

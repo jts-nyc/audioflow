@@ -117,13 +117,17 @@ enum TimingCLI {
       throw Failure("Select both sides of the stereo bed.")
     }
     var baseline = 0
+    var baselineExact: Double? = nil
     if let url = url("--profile") {
       let profile = try CalibrationProfile.load(url)
-      baseline = try profile.baseline(rate: target.rate, reference: a.channel, target: b.channel)
+      let exact = try profile.exactBaseline(
+        rate: target.rate, reference: a.channel, target: b.channel)
+      baselineExact = exact
+      baseline = Int(exact.rounded())
     }
     let study = try Soundcheck(
       reference, target, bed: bed, mode: mode, protected: MicRole.protected(b.title),
-      baseline: baseline, rangeMS: range)
+      baseline: baseline, baselineExact: baselineExact, rangeMS: range)
     if let output = url("--export") {
       return try json(study.export(integer("--choice", 1), in: output))
     }

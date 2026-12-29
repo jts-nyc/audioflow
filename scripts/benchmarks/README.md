@@ -5,7 +5,7 @@ Run these checks only on a test Mac with ordinary audio work stopped. The **cloc
 ## Before running
 
 - Use an Apple silicon Mac, the local command line tools, Python 3 with NumPy and SciPy, and an Audioflow release build. We ran with Python 3.13.9, NumPy 2.3.5 and SciPy 1.16.3.
-- Quit other REAPER instances and stop existing Audioflow sessions. Select the built-in stereo speakers for normal output and alerts, set 44.1 kHz, and mute output. The runner checks for a 512-frame buffer and refuses incompatible settings. It never requests a rate, buffer, volume or default-device change. A DAW can change hardware settings of its own accord. Recheck them after testing.
+- Quit other REAPER instances and stop existing Audioflow sessions. Select the built-in stereo speakers for normal output and alerts, set 44.1 kHz, and mute output. The runner checks for a 512-frame buffer before and after testing and refuses incompatible settings. Baseline runs (without `--io-frames`) never request a rate, buffer, volume or default-device change. Passing `--io-frames N` negotiates the virtual aggregate buffer size (and configures `coreaudiobs=N` / `coreaudiobsuse=1` in REAPER’s disposable profile) while re-checking the built-in speaker endpoint afterwards; it cannot guarantee Core Audio did not transiently alter an internal state while REAPER held the output open. Recheck hardware settings after testing.
 - The generator is software only, with a peak at or below −100 dBFS. The receiver tests temporarily publish Audioflow Input to other apps. REAPER gets a fresh profile, microphone access blocked, no MIDI or network access and no write permission elsewhere under the home directory. Its input is checked before arming. The placement test sends a probe below −98 dBFS with the return track disconnected from the main bus. The test quits only its own REAPER process. There is no physical loopback.
 - Local traces, temporary profiles, WAVs and timestamp files can take significant disk space. The runner prints the trace directory, and clock and stress tests also create normal test takes in the Audioflow library. Keep those files private. Share only reviewed aggregate numbers. Dispose of the generated data after reviewing it.
 
@@ -23,7 +23,9 @@ python3 scripts/benchmarks/run.py stress
 python3 scripts/benchmarks/run.py placement
 ```
 
-Use `--app /path/to/Audioflow.app` to test a different build with the same CLI. Repeat on fresh routes. `clock` accepts 4–600 seconds. The other modes run for a fixed interval. The runner writes `summary.json` and, for delivery tests, a callback-level `times.csv`. Review error counts, changes in device format and underrun values before interpreting latency.
+Use `--app /path/to/Audioflow.app` to test a different build with the same CLI, `--io-frames N` (`14..4096`) to benchmark low-buffer virtual aggregate delivery (re-checking built-in speaker settings before and after), and `--system-speaker` to target the muted built-in alerts/speakers device when headphones are the default output. Repeat on fresh routes. `clock` accepts 4–600 seconds. The other modes run for a fixed interval. The runner writes `summary.json` and, for delivery tests, a callback-level `times.csv`. Review error counts, changes in device format and underrun values before interpreting latency.
+
+For preallocated causal SIMD/Accelerate DSP benchmarks (`AFCausalFIR` 64/128-tap and 8-channel 6-layer causal residual TCN across 16/32-frame blocks at 44.1/48/96 kHz), build and run `./scripts/build-tier2.sh && ./dist/bin/causal-dsp-bench`.
 
 ## How it works
 

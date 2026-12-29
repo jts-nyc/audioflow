@@ -148,12 +148,76 @@ final class Tap {
       }
     }
   }
+  private(set) var requestedBufferFrames: Int?
+  private(set) var negotiatedBufferFrames: Int?
+  private(set) var sourceBufferFramesBefore: Int?
+  private(set) var sourceBufferFramesAfter: Int?
   private var aggregate: AudioHardwareAggregateDevice?
   var device: AudioHardwareDevice { aggregate! }
 
+  private static func readBufferFrames(_ id: AudioDeviceID) -> Int? {
+    var value: UInt32 = 0
+    var size = UInt32(MemoryLayout<UInt32>.size)
+    var address = AudioObjectPropertyAddress(
+      mSelector: kAudioDevicePropertyBufferFrameSize,
+      mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr, value > 0
+    else { return nil }
+    return Int(value)
+  }
+
+  private static func bufferRange(_ id: AudioDeviceID) -> ClosedRange<Int>? {
+    var range = AudioValueRange()
+    var size = UInt32(MemoryLayout<AudioValueRange>.size)
+    var address = AudioObjectPropertyAddress(
+      mSelector: kAudioDevicePropertyBufferFrameSizeRange,
+      mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &range) == noErr,
+      range.mMinimum.isFinite, range.mMaximum.isFinite,
+      range.mMinimum >= 1, range.mMaximum >= range.mMinimum
+    else { return nil }
+    return Int(ceil(range.mMinimum))...Int(floor(range.mMaximum))
+  }
+
+  /// Never touches physical hardware devices. Only requests a smaller I/O
+  /// quantum on Audioflow's own virtual aggregate device when explicitly asked.
+  private func negotiateBuffer(_ target: Int, on aggregateID: AudioDeviceID) {
+    requestedBufferFrames = target
+    sourceBufferFramesBefore = sourceDevice.flatMap(Self.readBufferFrames)
+    var address = AudioObjectPropertyAddress(
+      mSelector: kAudioDevicePropertyBufferFrameSize,
+      mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    var settable: DarwinBoolean = false
+    if AudioObjectIsPropertySettable(aggregateID, &address, &settable) == noErr,
+      settable.boolValue
+    {
+      let clamped: Int
+      if let range = Self.bufferRange(aggregateID) {
+        clamped = min(max(target, range.lowerBound), range.upperBound)
+      } else {
+        clamped = target
+      }
+      var frames = UInt32(clamped)
+      _ = AudioObjectSetPropertyData(
+        aggregateID, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &frames)
+      // Wait briefly for Core Audio's asynchronous property propagation.
+      for _ in 0..<20 {
+        if let observed = Self.readBufferFrames(aggregateID), observed == clamped {
+          negotiatedBufferFrames = observed
+          sourceBufferFramesAfter = sourceDevice.flatMap(Self.readBufferFrames)
+          return
+        }
+        Thread.sleep(forTimeInterval: 0.01)
+      }
+    }
+    negotiatedBufferFrames = Self.readBufferFrames(aggregateID)
+    sourceBufferFramesAfter = sourceDevice.flatMap(Self.readBufferFrames)
+  }
+
   init(
     targets: [Target], publish: Bool, id: String, plan: RoutePlan? = nil,
-    hardware: InputSpec? = nil, followOutputClock: Bool = false, split: Bool = false
+    hardware: InputSpec? = nil, followOutputClock: Bool = false, split: Bool = false,
+    ioFrames: Int? = nil
   ) throws {
     guard !targets.isEmpty || hardware != nil else { throw Failure("Choose at least one source.") }
     let ids = try targets.map { try $0.verify() }
@@ -223,6 +287,9 @@ final class Tap {
         if (try? created.inputStreamConfiguration.reduce(0, { $0 + Int($1.mNumberChannels) }))
           == expected
         {
+          if let ioFrames = ioFrames ?? plan?.ioFrames {
+            negotiateBuffer(ioFrames, on: created.id)
+          }
           return
         }
         Thread.sleep(forTimeInterval: 0.05)

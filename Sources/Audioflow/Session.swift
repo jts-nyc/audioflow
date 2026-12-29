@@ -3,6 +3,7 @@ import AppKit
 import CoreAudio
 import Foundation
 import Ring
+import os
 
 struct Job: Codable {
   enum Phase: String, Codable { case starting, live, finalizing, finished, discarded, failed }
@@ -49,6 +50,7 @@ struct Job: Codable {
   var captureClocks: [TrackClock]?
   var timingNotice: String?
   var splitOutput: Bool?
+  var ioFrames: Int?
   var isSplit: Bool { desktop?.route?.split ?? splitOutput ?? false }
   var sharedAppClock: Bool?
   var routeTiming: RouteTiming?
@@ -117,10 +119,15 @@ struct Job: Codable {
   static func launch(
     pids: [Int32], mic: Bool, seconds: Int, buffer: Int, routing: Bool, device: String?,
     channels: [Int], desktop: DesktopPlan? = nil, inputUID: String? = nil, audition: Pipe? = nil,
-    split: Bool = false
+    split: Bool = false, ioFrames: Int? = nil
   ) throws -> Job {
     guard !(mic && device != nil), channels.isEmpty || mic || device != nil else {
       throw Failure("Choose either --mic or --input NAME when selecting channels.")
+    }
+    if let ioFrames {
+      guard (14...4096).contains(ioFrames) else {
+        throw Failure("Use an I/O buffer size from 14 to 4096 frames.")
+      }
     }
     let needsInput = mic || device != nil
     try validate(
@@ -131,6 +138,7 @@ struct Job: Codable {
       input: needsInput
         ? try InputSpec.select(name: device, channels: channels, uid: inputUID) : nil,
       seconds: seconds, bufferSeconds: buffer)
+    job.ioFrames = ioFrames ?? desktop?.route?.ioFrames
     if audition != nil {
       guard !routing, seconds == buffer, seconds <= 15, pids.count + (needsInput ? 1 : 0) == 1,
         (job.input?.channels.count ?? 0) <= 2
@@ -292,6 +300,11 @@ private final class Indicator: NSObject {
 }
 
 final class Worker {
+  private struct CaptureState {
+    var peaks: [Float] = []
+    var error: Error?
+  }
+
   private var job: Job
   private var taps = [Tap]()
   private var inputs = [TrackInput]()
@@ -300,11 +313,14 @@ final class Worker {
   private var live: SpeechGroup?
   private var indicator: Indicator?
   private var signals = [DispatchSourceSignal]()
+  private let captureQueue = DispatchQueue(
+    label: "io.github.jts-nyc.audioflow.capture", qos: .userInteractive)
+  private var captureTimer: DispatchSourceTimer?
+  private let captureState = OSAllocatedUnfairLock(initialState: CaptureState())
   private let pending = DispatchGroup()
   private let serving = DispatchSemaphore(value: 1)
   private var deliver = false
   private var lastCheck = -1
-  private var peaks: [Float] = []
 
   private let requests: [String: String]
 
@@ -387,7 +403,7 @@ final class Worker {
         taps.append(
           try Tap(
             targets: job.targets, publish: true, id: job.id.uuidString, plan: job.desktop?.route,
-            hardware: job.input, split: job.isSplit))
+            hardware: job.input, split: job.isSplit, ioFrames: job.ioFrames))
         job.routeTiming = try RouteTiming(tap: taps[0])
       } else {
         if let save = job.desktop?.save, job.bufferSeconds == 0 {
@@ -401,7 +417,8 @@ final class Worker {
         for target in job.targets {
           let tap = try Tap(
             targets: [target], publish: false, id: job.id.uuidString,
-            followOutputClock: job.desktop?.locale == nil && job.listening != true)
+            followOutputClock: job.desktop?.locale == nil && job.listening != true,
+            ioFrames: job.ioFrames)
           taps.append(tap)
           try add(tap.device, file: "app-\(target.pid).wav")
         }
@@ -428,10 +445,12 @@ final class Worker {
       start = mach_absolute_time()
       origin = ProcessInfo.processInfo.systemUptime
       job.began = Date()
+      captureState.withLock { $0.peaks = Array(repeating: 0, count: inputs.count) }
       try inputs.forEach {
         $0.sessionStart = start
         try $0.start()
       }
+      if !inputs.isEmpty { startCaptureLoop() }
       if job.routing { job.checkClocks() }
       job.phase = .live
       try job.store()
@@ -477,18 +496,54 @@ final class Worker {
       || requests[action].map { access($0, F_OK) == 0 } == true
   }
 
+  private func startCaptureLoop() {
+    let source = DispatchSource.makeTimerSource(queue: captureQueue)
+    source.schedule(deadline: .now() + .milliseconds(6), repeating: .milliseconds(6), leeway: .milliseconds(1))
+    source.setEventHandler { [weak self] in
+      self?.drainOnCaptureQueue()
+    }
+    captureTimer = source
+    source.resume()
+  }
+
+  private func stopCaptureLoop() {
+    if let timer = captureTimer {
+      timer.cancel()
+      captureTimer = nil
+    }
+  }
+
+  /// Exclusively owns mutable TrackInput state (ring drains, slabs, clocks,
+  /// disk/speech submission). Never calls back onto main synchronously.
+  private func drainOnCaptureQueue() {
+    if captureState.withLock({ $0.error != nil }) { return }
+    do {
+      try live?.check()
+      var localPeaks = [Float](repeating: 0, count: inputs.count)
+      for (i, input) in inputs.enumerated() {
+        try input.drain()
+        localPeaks[i] = input.peak
+      }
+      let capturedPeaks = localPeaks
+      captureState.withLock { state in
+        if state.peaks.count != capturedPeaks.count {
+          state.peaks = capturedPeaks
+        } else {
+          for i in capturedPeaks.indices { state.peaks[i] = max(state.peaks[i], capturedPeaks[i]) }
+        }
+      }
+    } catch {
+      captureState.withLock { if $0.error == nil { $0.error = error } }
+    }
+  }
+
   private func tick() throws {
     let elapsed = Int(
       max(ProcessInfo.processInfo.systemUptime - origin, -(job.began?.timeIntervalSinceNow ?? 0)))
     if lastCheck != elapsed && !job.ownsDestination {
       throw Failure("Save folder moved during capture.")
     }
-    try live?.check()
-    if peaks.count != inputs.count { peaks = Array(repeating: 0, count: inputs.count) }
-    for (i, input) in inputs.enumerated() {
-      try input.drain()
-      peaks[i] = max(peaks[i], input.peak)
-    }
+    if let error = captureState.withLock({ $0.error }) { throw error }
     let stopping = requested("stop")
     if stopping || elapsed >= job.seconds {
       deliver = !stopping && job.listening == true
@@ -528,12 +583,17 @@ final class Worker {
     }
     if lastCheck != elapsed {
       lastCheck = elapsed
-      indicator?.update(job, elapsed: elapsed, peak: peaks.max() ?? 0)
+      let currentPeaks = captureState.withLock { state -> [Float] in
+        let copy = state.peaks
+        state.peaks = Array(repeating: 0, count: inputs.count)
+        return copy
+      }
+      indicator?.update(job, elapsed: elapsed, peak: currentPeaks.max() ?? 0)
       if !inputs.isEmpty {
-        let updateMeter = job.desktop != nil && job.peaks != peaks
-        if updateMeter { job.peaks = peaks }
+        let updateMeter = job.desktop != nil && job.peaks != currentPeaks
+        if updateMeter { job.peaks = currentPeaks }
         let previous = job.timingNotice
-        job.captureClocks = inputs.map(\.timing)
+        job.captureClocks = captureQueue.sync { inputs.map(\.timing) }
         job.checkClocks()
         // Check every second. Flush faults immediately and avoid continuous
         // metadata writes to disk on unchanged, memory-only CLI buffers.
@@ -541,7 +601,6 @@ final class Worker {
           try job.store()
         }
       }
-      peaks = Array(repeating: 0, count: inputs.count)
       do {
         try job.targets.forEach { try $0.verify() }
         try taps.forEach { try $0.checkSourceClock() }
@@ -583,8 +642,8 @@ final class Worker {
     }
   }
 
-  // Keep only immutable block references on the drain loop. Selection, mixing
-  // and pipe backpressure run at utility priority. At most one request per worker.
+  // Keep only immutable block references on the capture owner. Selection,
+  // mixing and pipe backpressure run at utility priority. At most one request per worker.
   private func serveWindow() {
     guard serving.wait(timeout: .now()) == .success else { return }
     let url = job.folder.appendingPathComponent("preview-request")
@@ -595,15 +654,20 @@ final class Worker {
       return
     }
     try? FileManager.default.removeItem(at: url)
-    let snapshots = Result {
-      var result = try request.select(inputs, origin: start)
-      if request.mix, job.sharedAppClock == true {
-        let clocks = result.prefix(job.targets.count).compactMap { $0.archive?.clock }
-        if clocks.count == job.targets.count, let offsets = TrackClock.sharedOffsets(clocks) {
-          for i in offsets.indices { result[i].offset = offsets[i] }
+    let snapshots: Result<[Snapshot], Error> = captureQueue.sync {
+      self.drainOnCaptureQueue()
+      return Result {
+        if let error = self.captureState.withLock({ $0.error }) { throw error }
+        var result = try request.select(self.inputs, origin: self.start)
+        if request.mix, self.job.sharedAppClock == true {
+          let clocks = result.prefix(self.job.targets.count).compactMap { $0.archive?.clock }
+          if clocks.count == self.job.targets.count, let offsets = TrackClock.sharedOffsets(clocks)
+          {
+            for i in offsets.indices { result[i].offset = offsets[i] }
+          }
         }
+        return result
       }
-      return result
     }
     DispatchQueue.global(qos: .utility).async(group: pending) { [job, serving] in
       defer { serving.signal() }
@@ -616,7 +680,11 @@ final class Worker {
     guard pending.wait(timeout: .now()) == .success else {
       throw Failure("Previous save still in progress.")
     }
-    let captures = try inputs.map { try $0.snapshot(start: start) }
+    let captures: [Snapshot] = try captureQueue.sync {
+      self.drainOnCaptureQueue()
+      if let error = self.captureState.withLock({ $0.error }) { throw error }
+      return try self.inputs.map { try $0.snapshot(start: self.start) }
+    }
     var saved = job
     saved.id = UUID()
     saved.parentID = job.id
@@ -648,13 +716,16 @@ final class Worker {
   }
 
   private func finish() throws {
+    stopCaptureLoop()
     inputs.forEach { $0.stop() }
     job.phase = .finalizing
     try job.store()
     if deliver, let input = inputs.first {
-      try input.drain()
-      let snap = try input.snapshot(start: start)
-      let clip = try snap.excerpt(start: snap.offset, seconds: snap.end - snap.offset, channel: nil)
+      let clip: Clip = try captureQueue.sync {
+        try input.drain()
+        let snap = try input.snapshot(start: self.start)
+        return try snap.excerpt(start: snap.offset, seconds: snap.end - snap.offset, channel: nil)
+      }
       try FileHandle.standardOutput.write(contentsOf: ExcerptPipe.encode(.success(clip)))
     }
     let problems = finalizeResources()
@@ -678,23 +749,35 @@ final class Worker {
   private func finalizeResources() -> [String] {
     guard !finalized else { return [] }
     finalized = true
+    stopCaptureLoop()
     inputs.forEach { $0.stop() }
     var problems = [String]()
+    let finished: (tracks: [Track], clocks: [TrackClock], problems: [String], warning: String?) =
+      captureQueue.sync {
+        var tracks = [Track]()
+        var localProblems = [String]()
+        var speechWarning: String?
+        for input in self.inputs {
+          do {
+            if let track = try input.finish(start: self.start) { tracks.append(track) }
+            if let warning = input.finishWarning { localProblems.append(warning) }
+          } catch { localProblems.append(error.localizedDescription) }
+        }
+        let clocks = tracks.isEmpty ? self.inputs.map(\.timing) : []
+        if self.job.ownsDestination {
+          do { speechWarning = try self.live?.finish() } catch {
+            localProblems.append(error.localizedDescription)
+          }
+        }
+        return (tracks, clocks, localProblems, speechWarning)
+      }
     for tap in taps {
       do { try tap.close() } catch { problems.append(error.localizedDescription) }
     }
-    for input in inputs {
-      do {
-        if let track = try input.finish(start: start) { job.tracks.append(track) }
-        if let warning = input.finishWarning { problems.append(warning) }
-      } catch { problems.append(error.localizedDescription) }
-    }
-    job.captureClocks = job.tracks.isEmpty ? inputs.map(\.timing) : nil
-    if job.ownsDestination {
-      do { if let warning = try live?.finish() { job.warning = warning } } catch {
-        problems.append(error.localizedDescription)
-      }
-    }
+    job.tracks.append(contentsOf: finished.tracks)
+    problems.append(contentsOf: finished.problems)
+    job.captureClocks = finished.clocks.isEmpty ? nil : finished.clocks
+    if let warning = finished.warning { job.warning = warning }
     pending.wait()
     return problems
   }

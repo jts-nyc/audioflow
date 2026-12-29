@@ -253,16 +253,20 @@ final class TimingLab: ObservableObject {
           let a = try read(input.a)
           let b = try read(input.b)
           var baseline = 0
+          var baselineExact: Double? = nil
           if input.useProfile {
             guard let activeProfile else {
               throw Failure("Load a matching profile or turn off the baseline.")
             }
-            baseline = try activeProfile.baseline(
+            let exact = try activeProfile.exactBaseline(
               rate: a.rate, reference: input.a.channel, target: input.b.channel)
+            baselineExact = exact
+            baseline = Int(exact.rounded())
           }
           return try Soundcheck(
             a, b, bed: input.bed ? (read(input.left), read(input.right)) : nil,
-            mode: input.mode, protected: input.preserve || input.locked, baseline: baseline)
+            mode: input.mode, protected: input.preserve || input.locked, baseline: baseline,
+            baselineExact: baselineExact)
         }.value
       }
     }

@@ -1,0 +1,696 @@
+{
+  "platform": {
+    "model": "Apple M1 Max",
+    "cpuCores": 10,
+    "memoryGiB": 64,
+    "macOS": "27.3.1",
+    "reaper": "7.85/macOS-arm64",
+    "audioflow": "0.5.0-dev",
+    "date": "2026-12-28",
+    "hardwareBaseline": {
+      "device": "MacBook Pro Speakers (muted built-in system output)",
+      "sampleRateHz": 44100,
+      "blockFrames": 512,
+      "verifiedBeforeAndAfterEachRun": true,
+      "note": "Direct tests do not open the speaker output; REAPER --io-frames runs configure REAPER coreaudiobs/coreaudiobsuse=1 and re-verify the speaker endpoint before and after."
+    }
+  },
+  "tier1LowBufferTrials": [
+    {
+      "name": "direct_32",
+      "frames": 480128,
+      "blocks": 15004,
+      "sampleRateHz": 44100,
+      "blockFrames": 32,
+      "sources": [
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 14.176667,
+            "p05": 14.465631,
+            "median": 20.055438,
+            "p95": 25.325952,
+            "p99": 25.351583,
+            "max": 25.377917
+          },
+          "scheduledToReceiverMS": {
+            "min": 0.683982,
+            "p05": 0.690833,
+            "median": 0.694336,
+            "p95": 0.705344,
+            "p99": 0.719055,
+            "max": 0.747291
+          }
+        }
+      ],
+      "skewFrames": 0
+    },
+    {
+      "name": "direct_16",
+      "frames": 474352,
+      "blocks": 29647,
+      "sampleRateHz": 44100,
+      "blockFrames": 16,
+      "sources": [
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 13.566417,
+            "p05": 14.177458,
+            "median": 19.289625,
+            "p95": 24.690917,
+            "p99": 25.065356,
+            "max": 25.10675
+          },
+          "scheduledToReceiverMS": {
+            "min": 0.319917,
+            "p05": 0.326255,
+            "median": 0.329532,
+            "p95": 0.334801,
+            "p99": 0.353897,
+            "max": 0.401255
+          }
+        }
+      ],
+      "skewFrames": 0
+    },
+    {
+      "name": "direct_14",
+      "frames": 482734,
+      "blocks": 34481,
+      "sampleRateHz": 44100,
+      "blockFrames": 14,
+      "sources": [
+        {
+          "initialFrames": 0,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 13.33775,
+            "p05": 14.093667,
+            "median": 19.318708,
+            "p95": 24.547125,
+            "p99": 25.008917,
+            "max": 25.138792
+          },
+          "scheduledToReceiverMS": {
+            "min": 0.274958,
+            "p05": 0.281543,
+            "median": 0.28428,
+            "p95": 0.288376,
+            "p99": 0.292075,
+            "max": 0.345178
+          }
+        }
+      ],
+      "skewFrames": 0
+    },
+    {
+      "name": "reaper_split_8ch_32",
+      "reaperUnderruns": 0,
+      "frames": 441824,
+      "blocks": 13807,
+      "sampleRateHz": 44100,
+      "blockFrames": 32,
+      "sources": [
+        {
+          "initialFrames": 64,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 13.559818,
+            "p05": 13.997078,
+            "median": 19.109964,
+            "p95": 24.752855,
+            "p99": 24.884939,
+            "max": 24.916887
+          },
+          "scheduledToReceiverMS": {
+            "min": 0.69387,
+            "p05": 0.698767,
+            "median": 0.702317,
+            "p95": 0.710086,
+            "p99": 0.720544,
+            "max": 1.074638
+          }
+        },
+        {
+          "initialFrames": 64,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 13.567686,
+            "p05": 13.996887,
+            "median": 19.099951,
+            "p95": 24.757862,
+            "p99": 24.885883,
+            "max": 24.915934
+          },
+          "scheduledToReceiverMS": {
+            "min": 0.69387,
+            "p05": 0.698856,
+            "median": 0.70231,
+            "p95": 0.709973,
+            "p99": 0.720783,
+            "max": 1.074638
+          }
+        },
+        {
+          "initialFrames": 64,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 13.573647,
+            "p05": 13.997221,
+            "median": 19.099951,
+            "p95": 24.757862,
+            "p99": 24.884939,
+            "max": 24.916887
+          },
+          "scheduledToReceiverMS": {
+            "min": 0.691731,
+            "p05": 0.698761,
+            "median": 0.702303,
+            "p95": 0.70998,
+            "p99": 0.720585,
+            "max": 1.073922
+          }
+        },
+        {
+          "initialFrames": 64,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 13.706923,
+            "p05": 13.997793,
+            "median": 19.098997,
+            "p95": 24.748802,
+            "p99": 24.88493,
+            "max": 24.916887
+          },
+          "scheduledToReceiverMS": {
+            "min": 0.693631,
+            "p05": 0.698767,
+            "median": 0.70231,
+            "p95": 0.710082,
+            "p99": 0.720579,
+            "max": 1.074399
+          }
+        }
+      ],
+      "skewFrames": 0
+    },
+    {
+      "name": "reaper_split_8ch_16",
+      "reaperUnderruns": 0,
+      "frames": 441664,
+      "blocks": 27604,
+      "sampleRateHz": 44100,
+      "blockFrames": 16,
+      "sources": [
+        {
+          "initialFrames": 64,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 13.377905,
+            "p05": 14.078856,
+            "median": 19.259453,
+            "p95": 24.570942,
+            "p99": 24.97077,
+            "max": 25.004148
+          },
+          "scheduledToReceiverMS": {
+            "min": 0.329319,
+            "p05": 0.33626,
+            "median": 0.339315,
+            "p95": 0.345634,
+            "p99": 0.34861,
+            "max": 0.447554
+          }
+        },
+        {
+          "initialFrames": 64,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 13.295174,
+            "p05": 14.077902,
+            "median": 19.248247,
+            "p95": 24.574995,
+            "p99": 24.969819,
+            "max": 25.00701
+          },
+          "scheduledToReceiverMS": {
+            "min": 0.328604,
+            "p05": 0.336254,
+            "median": 0.339292,
+            "p95": 0.345586,
+            "p99": 0.34861,
+            "max": 0.447554
+          }
+        },
+        {
+          "initialFrames": 64,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 13.376713,
+            "p05": 14.079809,
+            "median": 19.227386,
+            "p95": 24.568796,
+            "p99": 24.971962,
+            "max": 25.004148
+          },
+          "scheduledToReceiverMS": {
+            "min": 0.329319,
+            "p05": 0.336267,
+            "median": 0.339299,
+            "p95": 0.345607,
+            "p99": 0.348645,
+            "max": 0.447316
+          }
+        },
+        {
+          "initialFrames": 64,
+          "signalErrors": 0,
+          "stereoDisagreements": 0,
+          "renderEntryToReceiverMS": {
+            "min": 13.32283,
+            "p05": 14.075994,
+            "median": 19.254208,
+            "p95": 24.570942,
+            "p99": 24.968865,
+            "max": 25.00701
+          },
+          "scheduledToReceiverMS": {
+            "min": 0.328508,
+            "p05": 0.336219,
+            "median": 0.339319,
+            "p95": 0.345648,
+            "p99": 0.348652,
+            "max": 0.447316
+          }
+        }
+      ],
+      "skewFrames": 0
+    },
+    {
+      "name": "reaper_stereo_32_and_16_earlier_pass",
+      "note": "Earlier stereo pass (scheduledToReceiverMS is unaffected by the render-entry scorer fix): 32-frame median 0.699 ms (p99 0.719, max 0.816, 0 errors/underruns); 16-frame median 0.335 ms (p99 0.355, max 0.424, 0 errors/underruns).",
+      "stereo32ScheduledMS": {
+        "min": 0.673868,
+        "p05": 0.695414,
+        "median": 0.699256,
+        "p95": 0.704869,
+        "p99": 0.718568,
+        "max": 0.816074
+      },
+      "stereo16ScheduledMS": {
+        "min": 0.302889,
+        "p05": 0.33,
+        "median": 0.334939,
+        "p95": 0.342187,
+        "p99": 0.355286,
+        "max": 0.424278
+      }
+    },
+    {
+      "name": "reaper_stress_off_main_capture_queue_512",
+      "sampleRateHz": 44100,
+      "blockFrames": 512,
+      "frames": 2073088,
+      "blocks": 4049,
+      "signalErrors": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "skewFrames": 0,
+      "reaperUnderruns": 0,
+      "offMedianMS": 11.714518,
+      "armedMedianMS": 11.702836,
+      "medianChangeMS": -0.011682,
+      "exportSkewFrames": [
+        0,
+        0,
+        0
+      ],
+      "exportErrors": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "name": "reaper_duplex_mixed_buffer_placement_diagnostic",
+      "ioFrames": 32,
+      "hardwareOutputFrames": 512,
+      "sampleRateHz": 44100,
+      "finding": "Combining a 32-frame virtual input with a 512-frame speaker output caused REAPER's output latency to step +32 frames mid-take 1 (810 -> 842), which Audioflow's calibration validator detected (spreadSamples=32, stable=false) and rejected. Take 2 after settling locked at -762.0 samples (spreadSamples=0, driftPPM=0, subNineMicrosecond=true)."
+    }
+  ],
+  "tier2CausalDSPBenchmarks": {
+    "note": "netHeapGrowthBytes checks live heap growth after warmup (does not intercept transient malloc/free pairs). overBudget* compares the same measured kernel samples against each sample-rate block deadline.",
+    "benchmarks": [
+      {
+        "kernel": "fir64_stereo",
+        "backend": "scalar",
+        "blockFrames": 16,
+        "algorithmicLookaheadSamples": 0,
+        "iterations": 10000,
+        "netHeapGrowthBytes": 0,
+        "p50Us": 0.667,
+        "p95Us": 0.667,
+        "p99Us": 0.75,
+        "p999Us": 0.833,
+        "maxUs": 3.917,
+        "overBudget44k1": 0,
+        "overBudget48k": 0,
+        "overBudget96k": 0
+      },
+      {
+        "kernel": "fir64_stereo",
+        "backend": "scalar",
+        "blockFrames": 32,
+        "algorithmicLookaheadSamples": 0,
+        "iterations": 10000,
+        "netHeapGrowthBytes": 0,
+        "p50Us": 1.333,
+        "p95Us": 1.333,
+        "p99Us": 1.333,
+        "p999Us": 1.417,
+        "maxUs": 2.667,
+        "overBudget44k1": 0,
+        "overBudget48k": 0,
+        "overBudget96k": 0
+      },
+      {
+        "kernel": "fir64_stereo",
+        "backend": "neon",
+        "blockFrames": 16,
+        "algorithmicLookaheadSamples": 0,
+        "iterations": 10000,
+        "netHeapGrowthBytes": 0,
+        "p50Us": 0.167,
+        "p95Us": 0.167,
+        "p99Us": 0.167,
+        "p999Us": 0.208,
+        "maxUs": 0.292,
+        "overBudget44k1": 0,
+        "overBudget48k": 0,
+        "overBudget96k": 0
+      },
+      {
+        "kernel": "fir64_stereo",
+        "backend": "neon",
+        "blockFrames": 32,
+        "algorithmicLookaheadSamples": 0,
+        "iterations": 10000,
+        "netHeapGrowthBytes": 0,
+        "p50Us": 0.333,
+        "p95Us": 0.333,
+        "p99Us": 0.333,
+        "p999Us": 0.375,
+        "maxUs": 0.542,
+        "overBudget44k1": 0,
+        "overBudget48k": 0,
+        "overBudget96k": 0
+      },
+      {
+        "kernel": "fir64_stereo",
+        "backend": "vdsp",
+        "blockFrames": 16,
+        "algorithmicLookaheadSamples": 0,
+        "iterations": 10000,
+        "netHeapGrowthBytes": 0,
+        "p50Us": 0.167,
+        "p95Us": 0.208,
+        "p99Us": 0.25,
+        "p999Us": 0.333,
+        "maxUs": 12.625,
+        "overBudget44k1": 0,
+        "overBudget48k": 0,
+        "overBudget96k": 0
+      },
+      {
+        "kernel": "fir64_stereo",
+        "backend": "vdsp",
+        "blockFrames": 32,
+        "algorithmicLookaheadSamples": 0,
+        "iterations": 10000,
+        "netHeapGrowthBytes": 0,
+        "p50Us": 0.375,
+        "p95Us": 0.375,
+        "p99Us": 0.417,
+        "p999Us": 0.5,
+        "maxUs": 8.375,
+        "overBudget44k1": 0,
+        "overBudget48k": 0,
+        "overBudget96k": 0
+      },
+      {
+        "kernel": "fir128_stereo",
+        "backend": "scalar",
+        "blockFrames": 16,
+        "algorithmicLookaheadSamples": 0,
+        "iterations": 10000,
+        "netHeapGrowthBytes": 0,
+        "p50Us": 1.875,
+        "p95Us": 1.875,
+        "p99Us": 1.917,
+        "p999Us": 1.958,
+        "maxUs": 4.0,
+        "overBudget44k1": 0,
+        "overBudget48k": 0,
+        "overBudget96k": 0
+      },
+      {
+        "kernel": "fir128_stereo",
+        "backend": "scalar",
+        "blockFrames": 32,
+        "algorithmicLookaheadSamples": 0,
+        "iterations": 10000,
+        "netHeapGrowthBytes": 0,
+        "p50Us": 3.708,
+        "p95Us": 3.75,
+        "p99Us": 3.792,
+        "p999Us": 4.042,
+        "maxUs": 5.542,
+        "overBudget44k1": 0,
+        "overBudget48k": 0,
+        "overBudget96k": 0
+      },
+      {
+        "kernel": "fir128_stereo",
+        "backend": "neon",
+        "blockFrames": 16,
+        "algorithmicLookaheadSamples": 0,
+        "iterations": 10000,
+        "netHeapGrowthBytes": 0,
+        "p50Us": 0.25,
+        "p95Us": 0.292,
+        "p99Us": 0.333,
+        "p999Us": 0.375,
+        "maxUs": 0.5,
+        "overBudget44k1": 0,
+        "overBudget48k": 0,
+        "overBudget96k": 0
+      },
+      {
+        "kernel": "fir128_stereo",
+        "backend": "neon",
+        "blockFrames": 32,
+        "algorithmicLookaheadSamples": 0,
+        "iterations": 10000,
+        "netHeapGrowthBytes": 0,
+        "p50Us": 0.542,
+        "p95Us": 0.542,
+        "p99Us": 0.542,
+        "p999Us": 0.625,
+        "maxUs": 0.708,
+        "overBudget44k1": 0,
+        "overBudget48k": 0,
+        "overBudget96k": 0
+      },
+      {
+        "kernel": "fir128_stereo",
+        "backend": "vdsp",
+        "blockFrames": 16,
+        "algorithmicLookaheadSamples": 0,
+        "iterations": 10000,
+        "netHeapGrowthBytes": 0,
+        "p50Us": 0.292,
+        "p95Us": 0.292,
+        "p99Us": 0.292,
+        "p999Us": 0.333,
+        "maxUs": 0.417,
+        "overBudget44k1": 0,
+        "overBudget48k": 0,
+        "overBudget96k": 0
+      },
+      {
+        "kernel": "fir128_stereo",
+        "backend": "vdsp",
+        "blockFrames": 32,
+        "algorithmicLookaheadSamples": 0,
+        "iterations": 10000,
+        "netHeapGrowthBytes": 0,
+        "p50Us": 0.542,
+        "p95Us": 0.583,
+        "p99Us": 0.583,
+        "p999Us": 0.667,
+        "maxUs": 1.5,
+        "overBudget44k1": 0,
+        "overBudget48k": 0,
+        "overBudget96k": 0
+      },
+      {
+        "kernel": "tcn_8ch_6layer_k3_rf127",
+        "backend": "scalar",
+        "blockFrames": 16,
+        "algorithmicLookaheadSamples": 0,
+        "iterations": 10000,
+        "netHeapGrowthBytes": 0,
+        "p50Us": 4.5,
+        "p95Us": 4.5,
+        "p99Us": 4.542,
+        "p999Us": 4.75,
+        "maxUs": 8.125,
+        "overBudget44k1": 0,
+        "overBudget48k": 0,
+        "overBudget96k": 0
+      },
+      {
+        "kernel": "tcn_8ch_6layer_k3_rf127",
+        "backend": "scalar",
+        "blockFrames": 32,
+        "algorithmicLookaheadSamples": 0,
+        "iterations": 10000,
+        "netHeapGrowthBytes": 0,
+        "p50Us": 8.958,
+        "p95Us": 9.0,
+        "p99Us": 9.042,
+        "p999Us": 9.375,
+        "maxUs": 13.542,
+        "overBudget44k1": 0,
+        "overBudget48k": 0,
+        "overBudget96k": 0
+      },
+      {
+        "kernel": "tcn_8ch_6layer_k3_rf127",
+        "backend": "neon",
+        "blockFrames": 16,
+        "algorithmicLookaheadSamples": 0,
+        "iterations": 10000,
+        "netHeapGrowthBytes": 0,
+        "p50Us": 1.083,
+        "p95Us": 1.083,
+        "p99Us": 1.083,
+        "p999Us": 1.167,
+        "maxUs": 2.833,
+        "overBudget44k1": 0,
+        "overBudget48k": 0,
+        "overBudget96k": 0
+      },
+      {
+        "kernel": "tcn_8ch_6layer_k3_rf127",
+        "backend": "neon",
+        "blockFrames": 32,
+        "algorithmicLookaheadSamples": 0,
+        "iterations": 10000,
+        "netHeapGrowthBytes": 0,
+        "p50Us": 2.083,
+        "p95Us": 2.125,
+        "p99Us": 2.167,
+        "p999Us": 2.583,
+        "maxUs": 16.042,
+        "overBudget44k1": 0,
+        "overBudget48k": 0,
+        "overBudget96k": 0
+      },
+      {
+        "kernel": "tcn_8ch_6layer_k3_rf127",
+        "backend": "accelerate",
+        "blockFrames": 16,
+        "algorithmicLookaheadSamples": 0,
+        "iterations": 10000,
+        "netHeapGrowthBytes": 0,
+        "p50Us": 2.667,
+        "p95Us": 2.708,
+        "p99Us": 2.75,
+        "p999Us": 3.5,
+        "maxUs": 17.667,
+        "overBudget44k1": 0,
+        "overBudget48k": 0,
+        "overBudget96k": 0
+      },
+      {
+        "kernel": "tcn_8ch_6layer_k3_rf127",
+        "backend": "accelerate",
+        "blockFrames": 32,
+        "algorithmicLookaheadSamples": 0,
+        "iterations": 10000,
+        "netHeapGrowthBytes": 0,
+        "p50Us": 5.25,
+        "p95Us": 5.292,
+        "p99Us": 5.333,
+        "p999Us": 5.625,
+        "maxUs": 10.333,
+        "overBudget44k1": 0,
+        "overBudget48k": 0,
+        "overBudget96k": 0
+      }
+    ]
+  },
+  "tier2ValidationSummary": {
+    "driverHarnessASanUBSan": "passed (HAL prototype COM/properties/clock/config/concurrent-stress/SHM + variable-size slot search + repeated sample-0 generation bump + AFSwitch + 5x30s AFPLL including +-500 ppm @ 24f without feedforward)",
+    "driverHarnessTSan": "passed (0 data races)",
+    "bridgeHarnessASanUBSan": "passed (64..4096 slices, non-global ParameterList canary, caller-buffer bounds/canary, stopped-sender takeover, retirement/reset invalidation, EndpointGroup cycle guard, live feedback worker + wraparound reset, concurrent render+automation PCM/latch verification)",
+    "bridgeHarnessTSan": "passed (0 data races)",
+    "auvalAufxAfbrAFlw": "AU VALIDATION SUCCEEDED (7 global parameters, 0 errors, 0 warnings)",
+    "rf64Over4GiB": {
+      "shortFileMagic": "RIFF",
+      "over4GiBMagic": "RF64+ds64",
+      "frames": 135000000,
+      "channels": 8,
+      "dataSizeBytes": 4320000000,
+      "avAudioFileFinalFrameReadback": "exact",
+      "scipyMmapRead": "passed"
+    },
+    "datasetRunnerSelfTest": {
+      "selfTest": "passed",
+      "namMeasuredLagSamples": 14.36926,
+      "namResidualMicroseconds": 0.0154,
+      "alignedWaveformMaxResidual": 0.000458,
+      "audioflowLagSamples": 14.36994,
+      "estimatedEchoDelaySamples": 14.36926,
+      "rejectedSilence": true,
+      "rejectedBoundaryPeak": true,
+      "rejectedDualPeak": true,
+      "rejectedInputAlias": true,
+      "rejectedMissingAudioflow": true,
+      "aecNegShortUsableFrames": 143371
+    }
+  }
+}

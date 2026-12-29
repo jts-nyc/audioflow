@@ -8,8 +8,8 @@ Commands return JSON. Run `audioflow --help` for CLI syntax. MCP tool names use 
 | `devices` | None | Device names, input/output counts, nominal sample rates and default flags. |
 | `sources` | None | PIDs, names and bundle IDs when available, plus active output I/O. This can include silence. |
 | `active` | None | In-progress sessions and selected sources. |
-| `start` | `seconds`, optionally `pids`, `mic` or `input`, `channels`, `buffer` | Timed WAV recording or armed rolling buffer. At least one source is required. |
-| `route` | `seconds`, `pids`, optional `split` | Publish a stereo mix. With `split`, give two to four apps one pair each in PID order. |
+| `start` | `seconds`, optionally `pids`, `mic` or `input`, `channels`, `buffer`, `ioFrames` | Timed WAV recording or armed rolling buffer. At least one source is required. |
+| `route` | `seconds`, `pids`, optional `split`, `ioFrames` | Publish a stereo mix. With `split`, give two to four apps one pair each in PID order. Optional `ioFrames` (`14..4096`) negotiates the virtual aggregate buffer size without changing physical hardware. |
 | `switch` | `id`, `pids` | Replace the sources on a stereo route using the same output. A live switch may briefly blend sources. Restart for strict separation, split routes or a different output. |
 | `status` | `id` | Session phase, folder, sources and finalized track details. |
 | `save` | `id` | New take with its own ID, linked to the running buffer by `parentID`. |
@@ -77,7 +77,7 @@ For phase, set `mode` to one of the CLI modes and `preserveTarget: true` for spa
 - Use `--pid` once per source. PIDs are integers, and channel numbers start at 1. Choose either the current default input with `--mic` or an exact name from `devices` with `--input`. A hardware session pins its input at request time. Confirm the prompt locally within 90 seconds.
 - Phases are `starting`, `live`, `finalizing`, `finished`, `discarded` and `failed`. Check status before relying on output. When a command returns early, poll the same ID. A failed job can have a partial file. A missing or changed app can end a job early.
 - Each saved track includes an `offset` in session seconds. Import manual tracks at their offsets minus the earliest one, or use `sync` for copies trimmed to the common interval. See [clock data](clock-format.md) for verification and limits.
-- The rolling window is shared in duration across armed sources. Each track has independent storage capped at 512 MB of samples. Each regular WAV is capped at an estimated 4.2 GB. A snapshot temporarily retains the selected blocks while writing. Only one snapshot can be written per session at once.
+- The rolling window is shared in duration across armed sources. Each track has independent storage capped at 512 MB of samples. Long WAVs approaching 4 GB automatically use Apple’s RF64-capable WAVE container (`RIFF` below 4 GB, promoting to `RF64` + `ds64` past 4 GB). A snapshot temporarily retains the selected blocks while writing. Only one snapshot can be written per session at once.
 - `peaks` uses linear amplitude. `fullScaleSamples` counts absolute values at least 1, which can indicate clipping. `silentChannels` lists channels peaking below 0.00001. `droppedFrames` reports drops detected at the capture queue over the session, not every possible upstream dropout.
 - Stopping removes the public aggregate device. After an abnormal process kill, check `active` first. If the worker is gone and Audioflow Input remains, remove only that stale aggregate in Audio MIDI Setup before starting another route.
 

@@ -329,6 +329,8 @@ extension TrackClock {
 struct RouteTiming: Codable, Equatable {
   let sampleRate: Double
   let bufferFrames: Int
+  var requestedBufferFrames: Int? = nil
+  var sourceBufferFrames: Int? = nil
   let sourceRate: Double?
   let defaultOutputRate: Double?
   let split: Bool
@@ -340,6 +342,8 @@ struct RouteTiming: Codable, Equatable {
     guard sampleRate.isFinite, sampleRate > 0, bufferFrames > 0 else {
       throw Failure("Cannot read the current virtual input format.")
     }
+    requestedBufferFrames = tap.requestedBufferFrames
+    sourceBufferFrames = tap.sourceBufferFramesAfter
     sourceRate = tap.sourceDevice.flatMap { try? AudioHardwareDevice(id: $0).nominalSampleRate }
     defaultOutputRate = try? AudioHardwareSystem.shared.defaultOutputDevice?.nominalSampleRate
     split =
@@ -347,8 +351,12 @@ struct RouteTiming: Codable, Equatable {
   }
 
   var notice: String {
-    let fmt = "\(Int(sampleRate)) Hz · \(bufferFrames) frames. "
+    let quantumMS = String(format: "%.2f ms", 1000.0 * Double(bufferFrames) / sampleRate)
+    let fmt = "\(Int(sampleRate)) Hz · \(bufferFrames) frames (\(quantumMS)). "
     if changed { return fmt + "Format changed. Recheck latency before using this path." }
+    if let requested = requestedBufferFrames, requested != bufferFrames {
+      return fmt + "Requested \(requested) frames; Core Audio applied \(bufferFrames) frames."
+    }
     if let hz = sourceRate, hz != sampleRate {
       return fmt + "Source and input rates differ. Verify the return before recording."
     }

@@ -11,7 +11,7 @@ struct Soundcheck {
   init(
     _ a: Signal, _ b: Signal, bed: (Signal, Signal)? = nil,
     mode: SoundcheckMode = .drums, protected: Bool = false, baseline: Int = 0,
-    rangeMS: Double? = nil
+    baselineExact: Double? = nil, rangeMS: Double? = nil
   ) throws {
     if let bed, bed.0.rate != a.rate || bed.1.rate != a.rate {
       throw Failure("Stereo bed must match the source sample rate.")
@@ -20,7 +20,8 @@ struct Soundcheck {
     comparison = b
     self.bed = bed
     report = try PhaseAnalyzer.study(
-      a, b, mode: mode, protected: protected, baseline: baseline, rangeMS: rangeMS)
+      a, b, mode: mode, protected: protected, baseline: baseline, baselineExact: baselineExact,
+      rangeMS: rangeMS)
   }
 
   func choice(_ index: Int) throws -> PhaseChoice {
@@ -33,38 +34,83 @@ struct Soundcheck {
   func clips(_ index: Int, stereo: Bool) throws -> [Clip] {
     let change = try choice(index)
     let rate = reference.rate
-    let start = max(0, -change.advanceSamples)
+    let exactAdvance = change.effectiveAdvance
+    let isInteger = abs(exactAdvance - exactAdvance.rounded()) < 1e-4
+    let intAdvance = Int(exactAdvance.rounded())
+    let kernel =
+      isInteger ? nil : try SampleProjection(step: 1.0, first: exactAdvance, forceSinc: true)
+    let pad = (kernel?.radius ?? 0) + 1
+    let minShift = isInteger ? intAdvance : Int(floor(exactAdvance)) - pad
+    let maxShift = isInteger ? intAdvance : Int(ceil(exactAdvance)) + pad
+    let start = max(0, -minShift)
     let a = reference.samples
-    let b = comparison.samples
+    let bRaw = comparison.samples
+    let b: [Float]
+    if let hz = change.allPassFrequencyHz {
+      let filter = try AllPassFilter(frequencyHz: hz, sampleRate: rate)
+      b = filter.apply(bRaw, stages: change.allPassStages ?? 1)
+    } else {
+      b = bRaw
+    }
     let end = min(
-      a.count, b.count, b.count - change.advanceSamples,
+      a.count, b.count, b.count - maxShift,
       bed?.0.samples.count ?? Int.max, bed?.1.samples.count ?? Int.max, start + 15 * rate)
     guard end - start >= rate / 10 else { throw Failure("Too little overlap for a preview.") }
-    func render(_ advance: Int, invert: Bool) throws -> Clip {
+    func render(advance: Double, invert: Bool, useFractional: Bool, sourceB: [Float]) throws -> Clip
+    {
       var samples = [Float]()
       samples.reserveCapacity((end - start) * (stereo ? 2 : 1))
-      for i in start..<end {
-        let x = a[i]
-        let y = b[i + advance] * (invert ? -1 : 1)
-        var l = x
-        var r = y
-        if let bed {
-          let center = 0.5 * (x + y)
-          l = (bed.0.samples[i] + center) / 2
-          r = (bed.1.samples[i] + center) / 2
+      let sign: Float = invert ? -1 : 1
+      let shiftInt = Int(advance.rounded())
+      if useFractional, let kernel {
+        sourceB.withUnsafeBufferPointer { buf in
+          let base = buf.baseAddress!
+          for i in start..<end {
+            let x = a[i]
+            let y = kernel.sample(base, at: Double(i) + advance) * sign
+            var l = x
+            var r = y
+            if let bed {
+              let center = 0.5 * (x + y)
+              l = (bed.0.samples[i] + center) / 2
+              r = (bed.1.samples[i] + center) / 2
+            }
+            if stereo {
+              samples.append(l)
+              samples.append(r)
+            } else {
+              samples.append(0.5 * (l + r))
+            }
+          }
         }
-        if stereo {
-          samples.append(l)
-          samples.append(r)
-        } else {
-          samples.append(0.5 * (l + r))
+      } else {
+        for i in start..<end {
+          let x = a[i]
+          let y = sourceB[i + shiftInt] * sign
+          var l = x
+          var r = y
+          if let bed {
+            let center = 0.5 * (x + y)
+            l = (bed.0.samples[i] + center) / 2
+            r = (bed.1.samples[i] + center) / 2
+          }
+          if stereo {
+            samples.append(l)
+            samples.append(r)
+          } else {
+            samples.append(0.5 * (l + r))
+          }
         }
       }
       return try Clip(
         rate: rate, channels: stereo ? 2 : 1, start: Double(start) / Double(rate), drops: 0,
         samples: samples)
     }
-    return try [render(0, invert: false), render(change.advanceSamples, invert: change.invert)]
+    return try [
+      render(advance: 0, invert: false, useFractional: false, sourceB: bRaw),
+      render(
+        advance: exactAdvance, invert: change.invert, useFractional: !isInteger, sourceB: b),
+    ]
   }
 
   struct Preview: Codable {

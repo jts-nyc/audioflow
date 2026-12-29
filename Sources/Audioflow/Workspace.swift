@@ -93,6 +93,7 @@ struct RoutePlan: Codable, Equatable {
   var id: UUID
   var name: String
   var split: Bool
+  var ioFrames: Int? = nil
   var uid: String { "io.github.jts-nyc.Audioflow.Route." + id.uuidString }
 }
 
