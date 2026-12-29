@@ -73,7 +73,7 @@ struct MCP {
         guard let cmd = Command.catalog.first(where: { "audioflow_" + $0.name == name }) else {
           return error(-32602, "Unknown tool")
         }
-        let value = try await cmd.perform(args)
+        let value = try await cmd.perform(args, fromAgent: true)
         let failed = (value as? JSON)?["phase"] as? String == "failed"
         result = ["content": [["type": "text", "text": try string(value)]], "isError": failed]
       } catch {

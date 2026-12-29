@@ -25,7 +25,7 @@ python3 scripts/benchmarks/run.py placement
 
 Use `--app /path/to/Audioflow.app` to test a different build with the same CLI, `--io-frames N` (`14..4096`) to benchmark low-buffer virtual aggregate delivery (re-checking built-in speaker settings before and after), and `--system-speaker` to target the muted built-in alerts/speakers device when headphones are the default output. Repeat on fresh routes. `clock` accepts 4–600 seconds. The other modes run for a fixed interval. The runner writes `summary.json` and, for delivery tests, a callback-level `times.csv`. Review error counts, changes in device format and underrun values before interpreting latency.
 
-For preallocated causal SIMD/Accelerate DSP benchmarks (`AFCausalFIR` 64/128-tap and 8-channel 6-layer causal residual TCN across 16/32-frame blocks at 44.1/48/96 kHz), build and run `./scripts/build-tier2.sh && ./dist/bin/causal-dsp-bench`.
+For preallocated causal SIMD/Accelerate DSP benchmarks (`AFCausalFIR` 64/128-tap and 8-channel 6-layer causal residual TCN across 16/32-frame blocks at 44.1/48/96 kHz), build and run `./experimental/scripts/build-tier2.sh && ./dist/bin/causal-dsp-bench`.
 
 ## How it works
 

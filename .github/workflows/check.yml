@@ -18,7 +18,7 @@ jobs:
       - run: ./scripts/install.sh
       - run: python3 scripts/mcp-test.py "$HOME/.local/bin/audioflow" mcp
       - run: unzip -t dist/audioflow.mcpb
-      - run: ./scripts/build-tier2.sh
+      - run: ./experimental/scripts/build-tier2.sh
       - run: ./dist/bin/driver-harness-asan
       - run: ./dist/bin/driver-harness-tsan
       - run: ./dist/bin/bridge-harness-asan

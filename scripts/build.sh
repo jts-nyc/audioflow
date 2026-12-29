@@ -1,6 +1,12 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+expected_version=$(tr -d '[:space:]' < VERSION)
+plist_version=$(plutil -extract CFBundleShortVersionString raw -o - Resources/Info.plist)
+if [[ "$plist_version" != "$expected_version" ]]; then
+  echo "Version mismatch: VERSION=$expected_version vs Resources/Info.plist=$plist_version" >&2
+  exit 1
+fi
 swift build -c release
 app="$PWD/dist/Audioflow.app"
 mkdir -p "$app/Contents/MacOS"

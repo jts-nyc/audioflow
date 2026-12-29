@@ -298,6 +298,9 @@ private struct TakeDetail: View {
 
 struct SettingsView: View {
   @AppStorage("agentAudioExcerpts") private var agentAudio = false
+  @AppStorage(AgentPolicy.appCaptureKey) private var agentAppCapture = false
+  @AppStorage(AgentPolicy.confirmAppCaptureKey) private var agentConfirmAppCapture = true
+  @ViewState private var approvedCount = AgentPolicy.approvedBundles.count
   @EnvironmentObject var s: Studio
   var body: some View {
     ScrollView {
@@ -321,8 +324,28 @@ struct SettingsView: View {
           Label("Privacy", systemImage: "lock.shield").font(.headline)
           Toggle("Let connected agents access new desktop sessions", isOn: $s.prefs.allowAgents)
           Text(
-            "When enabled, agents can see, save and stop these sessions and read their transcripts. This switch controls sharing of window sessions only. Connected agents can still start their own app capture. Hardware inputs always require confirmation."
+            "When enabled, agents can see, save and stop sessions started in this window and read their transcripts. Off by default."
           ).font(.callout).foregroundStyle(.secondary)
+          Divider()
+          Toggle("Allow connected agents to start new captures and routes", isOn: $agentAppCapture)
+          Text(
+            "Lets MCP agents start recordings, rolling buffers or virtual routes for running apps. Off by default. Hardware inputs always require confirmation."
+          ).font(.callout).foregroundStyle(.secondary)
+          if agentAppCapture {
+            Toggle("Ask before an agent captures a new app", isOn: $agentConfirmAppCapture)
+              .padding(.leading, 14)
+            if approvedCount > 0 {
+              HStack {
+                Text("\(approvedCount) remembered app\(approvedCount == 1 ? "" : "s")")
+                  .font(.callout).foregroundStyle(.secondary)
+                Spacer()
+                Button("Reset approved apps") {
+                  AgentPolicy.clearApprovedBundles()
+                  approvedCount = 0
+                }
+              }.padding(.leading, 14)
+            }
+          }
           Divider()
           Toggle("Allow connected agents to receive short audio clips", isOn: $agentAudio)
           Text(
@@ -337,6 +360,7 @@ struct SettingsView: View {
             }
           }
         }.frame(maxWidth: .infinity, alignment: .leading).tile()
+          .onAppear { approvedCount = AgentPolicy.approvedBundles.count }
         VStack(alignment: .leading, spacing: 12) {
           Label("Input nicknames", systemImage: "pencil").font(.headline)
           Text(

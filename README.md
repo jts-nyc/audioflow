@@ -117,14 +117,14 @@ We tested on one M1 Max Mac with muted built-in output (`44.1 kHz / 512` frames)
 
 Driverless `--io-frames` meets the ≤ 1 ms digital virtual-input target on median and `p99` (`16`- and `14`-frame maxima also stayed `< 0.45 ms`, while the `32`-frame 8-channel REAPER run had one `1.075 ms` outlier block). Keep buffer sizes matched when running same-DAW duplex playback and recording, and **recalibrate whenever a route reopens**. Physical monitoring latency (`≤ 0.5 ms` ceiling) still needs an external hardware measurement.
 
-[Measurements, baselines and limitations](docs/performance.md) · [512-frame baseline](docs/benchmarks/macos-0.4.json) · [Low-buffer & Tier 2 data](docs/benchmarks/macos-lowbuffer-0.5.json) · [Reproduce the tests](scripts/benchmarks/README.md)
+[Measurements, baselines and limitations](docs/performance.md) · [512-frame baseline](docs/benchmarks/macos-0.4.json) · [Low-buffer & Tier 2 data](docs/benchmarks/macos-lowbuffer-0.5.json) · [Experimental Tier 2 R&D](experimental/README.md) · [Reproduce the tests](scripts/benchmarks/README.md)
 
 ## Privacy and control
 
 - macOS may ask for system audio recording or microphone permission. A hardware input also requires confirmation inside Audioflow. Sessions stop if the selected device disconnects.
 - The menu bar shows active sessions. Closing the main window leaves those sessions running until stopped or timed out.
 - Hardware nicknames apply within Audioflow. Virtual device names appear in other apps. Audioflow leaves system defaults alone. A receiving DAW may change the hardware sample rate. Check it before and after switching devices.
-- Local files stay in the folder you select. A cloud-synced folder follows that provider's settings. Desktop sessions are hidden from the bundled agent tools by default.
+- Local files stay in the folder you select. A cloud-synced folder follows that provider's settings. Desktop sessions are hidden from the bundled agent tools by default, and connected MCP agents cannot start new app captures or receive audio clips unless explicitly enabled in **Settings → Privacy** (with optional per-app confirmation).
 
 Audioflow uses Apple’s [Core Audio process taps](https://developer.apple.com/documentation/coreaudio/capturing-system-audio-with-core-audio-taps) and [on-device speech recognition](https://developer.apple.com/videos/play/wwdc2025/277/). Screenshots show sample sessions.
 

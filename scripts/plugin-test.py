@@ -3,14 +3,36 @@
 import json
 import os
 from pathlib import Path
+import plistlib
 import subprocess
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugins" / "audioflow"
+EXPECTED_VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+assert EXPECTED_VERSION, "VERSION file must not be empty"
 
 
 def load_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def plist_version(path: Path) -> str:
+    with path.open("rb") as f:
+        return plistlib.load(f)["CFBundleShortVersionString"]
+
+
+# Single VERSION source of truth across app, MCPB, plugins, and experimental bundles.
+for plist_rel in (
+    "Resources/Info.plist",
+    "experimental/Driver/Info.plist",
+    "experimental/AudioUnit/Info.plist",
+):
+    got = plist_version(ROOT / plist_rel)
+    assert got == EXPECTED_VERSION, f"Version drift in {plist_rel}: {got!r} != {EXPECTED_VERSION!r}"
+mcpb_manifest = load_json(ROOT / "Resources" / "manifest.json")
+assert mcpb_manifest["version"] == EXPECTED_VERSION, (
+    f"Version drift in Resources/manifest.json: {mcpb_manifest['version']!r} != {EXPECTED_VERSION!r}"
+)
 
 
 # Single canonical workflow skill across all hosts.
@@ -48,6 +70,9 @@ assert set(portable) <= allowed_portable_keys, f"Unexpected keys in plugin.json:
 for field in ("name", "version", "description", "license"):
     assert portable[field] == claude[field], f"Mismatch on {field}: {portable[field]!r} != {claude[field]!r}"
 assert portable["name"] == "audioflow"
+assert portable["version"] == EXPECTED_VERSION, (
+    f"Version drift in plugin manifests: {portable['version']!r} != {EXPECTED_VERSION!r}"
+)
 
 # Local stdio-only MCP definitions (no network transport or URLs).
 mcp_portable = load_json(PLUGIN / "mcp.json")

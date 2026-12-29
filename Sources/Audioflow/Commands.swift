@@ -2,7 +2,8 @@ import Foundation
 import Speech
 
 typealias JSON = [String: Any]
-let version = "0.4.0"
+let version: String =
+  (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0.5.0"
 
 func json(_ value: some Encodable) throws -> Any {
   let encoder = JSONEncoder()
@@ -24,6 +25,7 @@ extension Job {
     data.removeValue(forKey: "desktop")
     data.removeValue(forKey: "destination")
     data.removeValue(forKey: "rejectedSwitch")
+    data.removeValue(forKey: "agentInitiated")
     if let input { data["input"] = ["name": input.name, "channels": input.channels] as JSON }
     if routing {
       data["device"] = routeName
@@ -197,14 +199,20 @@ struct Command {
     }
   }
 
-  func perform(_ args: JSON) async throws -> Any {
+  func perform(_ args: JSON, fromAgent: Bool = false) async throws -> Any {
     try validate(args)
     let pids = (args["pids"] as? [Int] ?? []).map { Int32($0) }
     switch name {
     case "doctor":
       let count = try Device.list().count
+      let activeCount = (try? Job.activeJobs().count) ?? 0
       var result: JSON = [
-        "agentAudioExcerpts": Listening.enabled, "version": version,
+        "agentAppCapture": AgentPolicy.appCaptureEnabled,
+        "agentConfirmAppCapture": AgentPolicy.confirmAppCapture,
+        "agentAudioExcerpts": Listening.enabled,
+        "activeSessions": activeCount,
+        "maxConcurrentSessions": Job.maxActiveSessions,
+        "version": version,
         "macOS": ProcessInfo.processInfo.operatingSystemVersionString,
         "deviceCount": count, "capturePermission": "not_checked",
         "bundled": Bundle.main.bundleIdentifier != nil, "transcription": false,
@@ -226,11 +234,13 @@ struct Command {
     case "devices": return try json(Device.list())
     case "active": return try Job.activeJobs().filter(\.visibleToAgents).map { try $0.result() }
     case "start", "route":
+      if fromAgent { try AgentPolicy.authorizeCapture() }
       return try Job.launch(
         pids: pids, mic: args["mic"] as? Bool ?? false, seconds: args["seconds"] as! Int,
         buffer: args["buffer"] as? Int ?? 0, routing: name == "route",
         device: args["input"] as? String, channels: args["channels"] as? [Int] ?? [],
-        split: args["split"] as? Bool ?? false, ioFrames: args["ioFrames"] as? Int
+        split: args["split"] as? Bool ?? false, ioFrames: args["ioFrames"] as? Int,
+        agentInitiated: fromAgent
       ).result()
     default: break
     }
@@ -240,7 +250,8 @@ struct Command {
     case "status": return try job.result()
     case "sync": return try json(SyncExport.session(job))
     case "stop", "save", "switch":
-      return try job.request(name, targets: pids.map(Target.resolve)).result()
+      if fromAgent && name == "switch" { try AgentPolicy.authorizeCapture() }
+      return try job.request(name, targets: pids.map(Target.resolve), fromAgent: fromAgent).result()
     case "meeting":
       guard job.phase == .finished, !job.tracks.isEmpty else {
         throw Failure("Expected a finalized recording.")

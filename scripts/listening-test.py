@@ -102,12 +102,21 @@ def smoke():
     assert len(request("tools/list", {})["tools"]) == 21
     a, b = [p.pid for p in players[:2]]
     assert not call("doctor")["agentAudioExcerpts"]
+    assert not call("doctor")["agentAppCapture"]
     assert "sharing is off" in call("listen", True, pid=a, seconds=1)
+    assert "Agent-initiated capture is off" in call("start", True, seconds=5, pids=[a])
+    sp.run(
+        ["defaults", "write", domain, "agentAppCapture", "-bool", "YES"], check=True
+    )
+    sp.run(
+        ["defaults", "write", domain, "agentConfirmAppCapture", "-bool", "NO"], check=True
+    )
     sp.run(
         ["defaults", "write", domain, "agentAudioExcerpts", "-bool", "YES"], check=True
     )
     time.sleep(0.5)
     assert call("doctor")["agentAudioExcerpts"]
+    assert call("doctor")["agentAppCapture"]
     job = call("start", seconds=50, buffer=30, pids=[p.pid for p in players])
     assert job["phase"] == "live", job
     key = job["id"]

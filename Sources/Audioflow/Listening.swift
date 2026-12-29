@@ -235,6 +235,7 @@ enum Listening {
   }
 
   private static func listen(_ args: JSON, seconds: Int) throws -> Clip {
+    try AgentPolicy.authorizeCapture()
     let pid = (args["pid"] as? NSNumber)?.int32Value
     let mic = args["mic"] as? Bool ?? false
     let device = args["input"] as? String
@@ -247,7 +248,8 @@ enum Listening {
     let pipe = Pipe()
     let job = try Job.launch(
       pids: pid.map { [$0] } ?? [], mic: mic, seconds: seconds, buffer: seconds, routing: false,
-      device: device, channels: args["channels"] as? [Int] ?? [], audition: pipe)
+      device: device, channels: args["channels"] as? [Int] ?? [], audition: pipe,
+      agentInitiated: true)
     let handle = pipe.fileHandleForReading
     defer { try? handle.close() }
     let data = try handle.readToEnd() ?? Data()

@@ -1,78 +1,9 @@
-#include "AudioflowDriver.h"
+#include "DriverInternal.h"
 
-#include <mach/mach_time.h>
-#include <math.h>
-#include <pthread.h>
-#include <stdatomic.h>
-#include <stdlib.h>
-#include <string.h>
-
-#define AF_MAX_CLIENTS 64U
-#define AF_CONFIG_CHANGE_SAMPLE_RATE 1ULL
-
-static const Float64 kSupportedRates[] = {44100.0, 48000.0, 88200.0, 96000.0,
-                                          192000.0};
-static const size_t kSupportedRateCount =
-    sizeof(kSupportedRates) / sizeof(kSupportedRates[0]);
-
-typedef struct {
-  UInt32 clientID;
-  pid_t pid;
-  CFStringRef bundleID;
-  bool ioRunning;
-} AFClientRecord;
-
-typedef struct {
-  Float64 newSampleRate;
-} AFSampleRateChangeBox;
-
-typedef struct {
-  const AudioServerPlugInDriverInterface *vtbl;
-  _Atomic ULONG refCount;
-
-  pthread_mutex_t stateLock;
-  AudioServerPlugInHostRef host;
-  bool initialized;
-
-  // Client table (protected by stateLock)
-  AFClientRecord clients[AF_MAX_CLIENTS];
-  size_t clientCount;
-  UInt32 ioRunningCount;
-
-  // Realtime-readable lock-free atomic snapshot of clock & device configuration.
-  // Never acquires stateLock in GetZeroTimeStamp / BeginIO / DoIO / EndIO.
-  _Atomic uint64_t sampleRateBits;
-  _Atomic uint64_t originHostTicks;
-  _Atomic int64_t originSample;
-  _Atomic uint64_t clockSeed;
-  _Atomic uint32_t channels;
-  _Atomic uint32_t inputLatencyFrames;
-  _Atomic uint32_t outputLatencyFrames;
-  _Atomic uint32_t safetyOffsetFrames;
-  _Atomic uint32_t isRunningIO;
-
-  // Injectable clock provider (defaults to mach_absolute_time)
-  _Atomic uintptr_t clockFnPtr;
-  _Atomic uintptr_t clockCtxPtr;
-  _Atomic uint32_t timebaseNumer;
-  _Atomic uint32_t timebaseDenom;
-
-  // Lock-free atomic transport pointers (owned externally by broker or harness)
-  _Atomic uintptr_t inputTransportPtr;
-  _Atomic uintptr_t outputTransportPtr;
-} AFDriverInstance;
-
-static inline uint64_t double_to_bits(double v) {
-  uint64_t bits = 0;
-  memcpy(&bits, &v, sizeof(bits));
-  return bits;
-}
-
-static inline double bits_to_double(uint64_t bits) {
-  double v = 0.0;
-  memcpy(&v, &bits, sizeof(v));
-  return v;
-}
+const Float64 af_driver_supported_rates[] = {44100.0, 48000.0, 88200.0, 96000.0,
+                                             192000.0};
+const size_t af_driver_supported_rate_count =
+    sizeof(af_driver_supported_rates) / sizeof(af_driver_supported_rates[0]);
 
 static uint64_t default_now_ticks(void *ctx) {
   (void)ctx;
@@ -86,31 +17,6 @@ static uint64_t driver_now_ticks(const AFDriverInstance *self) {
   void *ctx = (void *)atomic_load_explicit(&self->clockCtxPtr,
                                            memory_order_acquire);
   return fn ? fn(ctx) : mach_absolute_time();
-}
-
-static bool is_supported_rate(Float64 rate) {
-  for (size_t i = 0; i < kSupportedRateCount; i++) {
-    if (fabs(rate - kSupportedRates[i]) < 0.5)
-      return true;
-  }
-  return false;
-}
-
-static AudioStreamBasicDescription make_stream_asbd(Float64 rate,
-                                                    UInt32 channels) {
-  AudioStreamBasicDescription asbd;
-  memset(&asbd, 0, sizeof(asbd));
-  asbd.mSampleRate = rate;
-  asbd.mFormatID = kAudioFormatLinearPCM;
-  asbd.mFormatFlags =
-      kAudioFormatFlagIsFloat | kAudioFormatFlagsNativeEndian |
-      kAudioFormatFlagIsPacked;
-  asbd.mBitsPerChannel = 32;
-  asbd.mChannelsPerFrame = channels;
-  asbd.mBytesPerFrame = channels * sizeof(float);
-  asbd.mFramesPerPacket = 1;
-  asbd.mBytesPerPacket = asbd.mBytesPerFrame;
-  return asbd;
 }
 
 // ============================================================================
@@ -284,12 +190,12 @@ static OSStatus STDMETHODCALLTYPE AF_PerformDeviceConfigurationChange(
     AFSampleRateChangeBox *box = (AFSampleRateChangeBox *)inChangeInfo;
     Float64 newRate = box->newSampleRate;
     free(box);
-    if (!is_supported_rate(newRate))
+    if (!af_driver_is_supported_rate(newRate))
       return kAudioDeviceUnsupportedFormatError;
 
     pthread_mutex_lock(&self->stateLock);
     uint64_t now = driver_now_ticks(self);
-    atomic_store_explicit(&self->sampleRateBits, double_to_bits(newRate),
+    atomic_store_explicit(&self->sampleRateBits, af_double_to_bits(newRate),
                           memory_order_release);
     atomic_store_explicit(&self->originHostTicks, now, memory_order_release);
     atomic_store_explicit(&self->originSample, 0LL, memory_order_release);
@@ -326,483 +232,6 @@ static OSStatus STDMETHODCALLTYPE AF_AbortDeviceConfigurationChange(
 }
 
 // ============================================================================
-// Property Operations
-// ============================================================================
-
-static bool has_plugin_property(const AudioObjectPropertyAddress *addr) {
-  switch (addr->mSelector) {
-  case kAudioObjectPropertyBaseClass:
-  case kAudioObjectPropertyClass:
-  case kAudioObjectPropertyOwner:
-  case kAudioObjectPropertyManufacturer:
-  case kAudioObjectPropertyOwnedObjects:
-  case kAudioPlugInPropertyDeviceList:
-  case kAudioPlugInPropertyTranslateUIDToDevice:
-  case kAudioPlugInPropertyResourceBundle:
-    return true;
-  default:
-    return false;
-  }
-}
-
-static bool has_device_property(const AudioObjectPropertyAddress *addr) {
-  switch (addr->mSelector) {
-  case kAudioObjectPropertyBaseClass:
-  case kAudioObjectPropertyClass:
-  case kAudioObjectPropertyOwner:
-  case kAudioObjectPropertyName:
-  case kAudioObjectPropertyManufacturer:
-  case kAudioObjectPropertyOwnedObjects:
-  case kAudioDevicePropertyDeviceUID:
-  case kAudioDevicePropertyModelUID:
-  case kAudioDevicePropertyTransportType:
-  case kAudioDevicePropertyRelatedDevices:
-  case kAudioDevicePropertyClockDomain:
-  case kAudioDevicePropertyDeviceIsAlive:
-  case kAudioDevicePropertyDeviceIsRunning:
-  case kAudioDevicePropertyDeviceCanBeDefaultDevice:
-  case kAudioDevicePropertyDeviceCanBeDefaultSystemDevice:
-  case kAudioDevicePropertyLatency:
-  case kAudioDevicePropertyStreams:
-  case kAudioObjectPropertyControlList:
-  case kAudioDevicePropertySafetyOffset:
-  case kAudioDevicePropertyNominalSampleRate:
-  case kAudioDevicePropertyAvailableNominalSampleRates:
-  case AF_PROP_BUFFER_FRAME_SIZE_RANGE:
-  case kAudioDevicePropertyIsHidden:
-  case kAudioDevicePropertyZeroTimeStampPeriod:
-  case kAudioDevicePropertyClockAlgorithm:
-  case kAudioDevicePropertyClockIsStable:
-    return true;
-  default:
-    return false;
-  }
-}
-
-static bool has_stream_property(const AudioObjectPropertyAddress *addr) {
-  switch (addr->mSelector) {
-  case kAudioObjectPropertyBaseClass:
-  case kAudioObjectPropertyClass:
-  case kAudioObjectPropertyOwner:
-  case kAudioStreamPropertyIsActive:
-  case kAudioStreamPropertyDirection:
-  case kAudioStreamPropertyTerminalType:
-  case kAudioStreamPropertyStartingChannel:
-  case kAudioStreamPropertyLatency:
-  case kAudioStreamPropertyVirtualFormat:
-  case kAudioStreamPropertyPhysicalFormat:
-  case kAudioStreamPropertyAvailableVirtualFormats:
-  case kAudioStreamPropertyAvailablePhysicalFormats:
-    return true;
-  default:
-    return false;
-  }
-}
-
-static Boolean STDMETHODCALLTYPE AF_HasProperty(
-    AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID,
-    pid_t inClientProcessID, const AudioObjectPropertyAddress *inAddress) {
-  (void)inDriver;
-  (void)inClientProcessID;
-  if (!inAddress)
-    return false;
-  switch (inObjectID) {
-  case kAFObjectPlugIn:
-    return has_plugin_property(inAddress);
-  case kAFObjectDevice:
-    return has_device_property(inAddress);
-  case kAFObjectStreamInput:
-  case kAFObjectStreamOutput:
-    return has_stream_property(inAddress);
-  default:
-    return false;
-  }
-}
-
-static OSStatus STDMETHODCALLTYPE AF_IsPropertySettable(
-    AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID,
-    pid_t inClientProcessID, const AudioObjectPropertyAddress *inAddress,
-    Boolean *outIsSettable) {
-  if (!inDriver || !inAddress || !outIsSettable)
-    return kAudioHardwareIllegalOperationError;
-  if (!AF_HasProperty(inDriver, inObjectID, inClientProcessID, inAddress))
-    return kAudioHardwareUnknownPropertyError;
-  *outIsSettable =
-      (inObjectID == kAFObjectDevice &&
-       inAddress->mSelector == kAudioDevicePropertyNominalSampleRate);
-  return noErr;
-}
-
-static OSStatus STDMETHODCALLTYPE AF_GetPropertyDataSize(
-    AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID,
-    pid_t inClientProcessID, const AudioObjectPropertyAddress *inAddress,
-    UInt32 inQualifierDataSize, const void *inQualifierData,
-    UInt32 *outDataSize) {
-  (void)inQualifierDataSize;
-  (void)inQualifierData;
-  if (!inDriver || !inAddress || !outDataSize)
-    return kAudioHardwareIllegalOperationError;
-  if (!AF_HasProperty(inDriver, inObjectID, inClientProcessID, inAddress))
-    return kAudioHardwareUnknownPropertyError;
-
-  if (inObjectID == kAFObjectPlugIn) {
-    switch (inAddress->mSelector) {
-    case kAudioObjectPropertyBaseClass:
-    case kAudioObjectPropertyClass:
-      *outDataSize = sizeof(AudioClassID);
-      return noErr;
-    case kAudioObjectPropertyOwner:
-    case kAudioObjectPropertyOwnedObjects:
-    case kAudioPlugInPropertyDeviceList:
-    case kAudioPlugInPropertyTranslateUIDToDevice:
-      *outDataSize = sizeof(AudioObjectID);
-      return noErr;
-    case kAudioObjectPropertyManufacturer:
-    case kAudioPlugInPropertyResourceBundle:
-      *outDataSize = sizeof(CFStringRef);
-      return noErr;
-    default:
-      return kAudioHardwareUnknownPropertyError;
-    }
-  }
-
-  if (inObjectID == kAFObjectDevice) {
-    switch (inAddress->mSelector) {
-    case kAudioObjectPropertyBaseClass:
-    case kAudioObjectPropertyClass:
-      *outDataSize = sizeof(AudioClassID);
-      return noErr;
-    case kAudioObjectPropertyOwner:
-    case kAudioDevicePropertyRelatedDevices:
-      *outDataSize = sizeof(AudioObjectID);
-      return noErr;
-    case kAudioObjectPropertyOwnedObjects:
-      *outDataSize = 2U * sizeof(AudioObjectID);
-      return noErr;
-    case kAudioDevicePropertyStreams:
-      if (inAddress->mScope == kAudioObjectPropertyScopeInput ||
-          inAddress->mScope == kAudioObjectPropertyScopeOutput)
-        *outDataSize = sizeof(AudioObjectID);
-      else
-        *outDataSize = 2U * sizeof(AudioObjectID);
-      return noErr;
-    case kAudioObjectPropertyControlList:
-      *outDataSize = 0;
-      return noErr;
-    case kAudioObjectPropertyName:
-    case kAudioObjectPropertyManufacturer:
-    case kAudioDevicePropertyDeviceUID:
-    case kAudioDevicePropertyModelUID:
-      *outDataSize = sizeof(CFStringRef);
-      return noErr;
-    case kAudioDevicePropertyNominalSampleRate:
-      *outDataSize = sizeof(Float64);
-      return noErr;
-    case kAudioDevicePropertyAvailableNominalSampleRates:
-      *outDataSize = (UInt32)(kSupportedRateCount * sizeof(AudioValueRange));
-      return noErr;
-    case AF_PROP_BUFFER_FRAME_SIZE_RANGE:
-      *outDataSize = sizeof(AudioValueRange);
-      return noErr;
-    default:
-      *outDataSize = sizeof(UInt32);
-      return noErr;
-    }
-  }
-
-  // Streams (input / output)
-  switch (inAddress->mSelector) {
-  case kAudioObjectPropertyBaseClass:
-  case kAudioObjectPropertyClass:
-    *outDataSize = sizeof(AudioClassID);
-    return noErr;
-  case kAudioObjectPropertyOwner:
-    *outDataSize = sizeof(AudioObjectID);
-    return noErr;
-  case kAudioStreamPropertyVirtualFormat:
-  case kAudioStreamPropertyPhysicalFormat:
-    *outDataSize = sizeof(AudioStreamBasicDescription);
-    return noErr;
-  case kAudioStreamPropertyAvailableVirtualFormats:
-  case kAudioStreamPropertyAvailablePhysicalFormats:
-    *outDataSize = (UInt32)(kSupportedRateCount * sizeof(AudioStreamRangedDescription));
-    return noErr;
-  default:
-    *outDataSize = sizeof(UInt32);
-    return noErr;
-  }
-}
-
-static OSStatus STDMETHODCALLTYPE AF_GetPropertyData(
-    AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID,
-    pid_t inClientProcessID, const AudioObjectPropertyAddress *inAddress,
-    UInt32 inQualifierDataSize, const void *inQualifierData, UInt32 inDataSize,
-    UInt32 *outDataSize, void *outData) {
-  if (!inDriver || !inAddress || !outDataSize || !outData)
-    return kAudioHardwareIllegalOperationError;
-  UInt32 needed = 0;
-  OSStatus err = AF_GetPropertyDataSize(inDriver, inObjectID, inClientProcessID,
-                                        inAddress, inQualifierDataSize,
-                                        inQualifierData, &needed);
-  if (err != noErr)
-    return err;
-  if (inDataSize < needed)
-    return kAudioHardwareBadPropertySizeError;
-
-  AFDriverInstance *self = (AFDriverInstance *)inDriver;
-  Float64 rate = bits_to_double(
-      atomic_load_explicit(&self->sampleRateBits, memory_order_acquire));
-  UInt32 ch = atomic_load_explicit(&self->channels, memory_order_acquire);
-
-  if (inObjectID == kAFObjectPlugIn) {
-    switch (inAddress->mSelector) {
-    case kAudioObjectPropertyBaseClass:
-      *(AudioClassID *)outData = kAudioObjectClassID;
-      break;
-    case kAudioObjectPropertyClass:
-      *(AudioClassID *)outData = kAudioPlugInClassID;
-      break;
-    case kAudioObjectPropertyOwner:
-      *(AudioObjectID *)outData = kAudioObjectUnknown;
-      break;
-    case kAudioObjectPropertyManufacturer:
-      *(CFStringRef *)outData = CFRetain(CFSTR("Audioflow"));
-      break;
-    case kAudioPlugInPropertyResourceBundle:
-      *(CFStringRef *)outData = CFRetain(CFSTR(""));
-      break;
-    case kAudioObjectPropertyOwnedObjects:
-    case kAudioPlugInPropertyDeviceList:
-      *(AudioObjectID *)outData = kAFObjectDevice;
-      break;
-    case kAudioPlugInPropertyTranslateUIDToDevice: {
-      AudioObjectID match = kAudioObjectUnknown;
-      if (inQualifierDataSize == sizeof(CFStringRef) && inQualifierData) {
-        CFStringRef uid = *(const CFStringRef *)inQualifierData;
-        if (uid &&
-            CFEqual(uid, CFSTR("io.github.jts-nyc.Audioflow.HAL.Device"))) {
-          match = kAFObjectDevice;
-        }
-      }
-      *(AudioObjectID *)outData = match;
-      break;
-    }
-    default:
-      return kAudioHardwareUnknownPropertyError;
-    }
-    *outDataSize = needed;
-    return noErr;
-  }
-
-  if (inObjectID == kAFObjectDevice) {
-    switch (inAddress->mSelector) {
-    case kAudioObjectPropertyBaseClass:
-      *(AudioClassID *)outData = kAudioObjectClassID;
-      break;
-    case kAudioObjectPropertyClass:
-      *(AudioClassID *)outData = kAudioDeviceClassID;
-      break;
-    case kAudioObjectPropertyOwner:
-      *(AudioObjectID *)outData = kAFObjectPlugIn;
-      break;
-    case kAudioObjectPropertyName:
-      *(CFStringRef *)outData = CFRetain(CFSTR("Audioflow HAL Virtual"));
-      break;
-    case kAudioObjectPropertyManufacturer:
-      *(CFStringRef *)outData = CFRetain(CFSTR("Audioflow"));
-      break;
-    case kAudioDevicePropertyDeviceUID:
-      *(CFStringRef *)outData =
-          CFRetain(CFSTR("io.github.jts-nyc.Audioflow.HAL.Device"));
-      break;
-    case kAudioDevicePropertyModelUID:
-      *(CFStringRef *)outData =
-          CFRetain(CFSTR("io.github.jts-nyc.Audioflow.HAL.Model"));
-      break;
-    case kAudioDevicePropertyTransportType:
-      *(UInt32 *)outData = kAudioDeviceTransportTypeVirtual;
-      break;
-    case kAudioDevicePropertyRelatedDevices:
-      *(AudioObjectID *)outData = kAFObjectDevice;
-      break;
-    case kAudioDevicePropertyClockDomain:
-      *(UInt32 *)outData = 0U;
-      break;
-    case kAudioDevicePropertyDeviceIsAlive:
-      *(UInt32 *)outData = 1U;
-      break;
-    case kAudioDevicePropertyDeviceIsRunning:
-      *(UInt32 *)outData =
-          atomic_load_explicit(&self->isRunningIO, memory_order_acquire);
-      break;
-    case kAudioDevicePropertyDeviceCanBeDefaultDevice:
-    case kAudioDevicePropertyDeviceCanBeDefaultSystemDevice:
-    case kAudioDevicePropertyIsHidden:
-      *(UInt32 *)outData = 0U;
-      break;
-    case kAudioDevicePropertyLatency:
-      if (inAddress->mScope == kAudioObjectPropertyScopeOutput) {
-        *(UInt32 *)outData = atomic_load_explicit(&self->outputLatencyFrames,
-                                                  memory_order_acquire);
-      } else {
-        *(UInt32 *)outData = atomic_load_explicit(&self->inputLatencyFrames,
-                                                  memory_order_acquire);
-      }
-      break;
-    case kAudioDevicePropertySafetyOffset:
-      *(UInt32 *)outData = atomic_load_explicit(&self->safetyOffsetFrames,
-                                                memory_order_acquire);
-      break;
-    case kAudioObjectPropertyOwnedObjects: {
-      AudioObjectID *ids = (AudioObjectID *)outData;
-      ids[0] = kAFObjectStreamInput;
-      ids[1] = kAFObjectStreamOutput;
-      break;
-    }
-    case kAudioDevicePropertyStreams:
-      if (inAddress->mScope == kAudioObjectPropertyScopeInput) {
-        *(AudioObjectID *)outData = kAFObjectStreamInput;
-      } else if (inAddress->mScope == kAudioObjectPropertyScopeOutput) {
-        *(AudioObjectID *)outData = kAFObjectStreamOutput;
-      } else {
-        AudioObjectID *ids = (AudioObjectID *)outData;
-        ids[0] = kAFObjectStreamInput;
-        ids[1] = kAFObjectStreamOutput;
-      }
-      break;
-    case kAudioObjectPropertyControlList:
-      break;
-    case kAudioDevicePropertyNominalSampleRate:
-      *(Float64 *)outData = rate;
-      break;
-    case kAudioDevicePropertyAvailableNominalSampleRates: {
-      AudioValueRange *ranges = (AudioValueRange *)outData;
-      for (size_t i = 0; i < kSupportedRateCount; i++) {
-        ranges[i].mMinimum = kSupportedRates[i];
-        ranges[i].mMaximum = kSupportedRates[i];
-      }
-      break;
-    }
-    case AF_PROP_BUFFER_FRAME_SIZE_RANGE: {
-      AudioValueRange *range = (AudioValueRange *)outData;
-      range->mMinimum = (Float64)AF_DRIVER_MIN_BUFFER_FRAMES;
-      range->mMaximum = (Float64)AF_DRIVER_MAX_BUFFER_FRAMES;
-      break;
-    }
-    case kAudioDevicePropertyZeroTimeStampPeriod:
-      *(UInt32 *)outData = AF_DRIVER_ZERO_TIMESTAMP_PERIOD;
-      break;
-    case kAudioDevicePropertyClockAlgorithm:
-      *(UInt32 *)outData = kAudioDeviceClockAlgorithmRaw;
-      break;
-    case kAudioDevicePropertyClockIsStable:
-      *(UInt32 *)outData = 1U;
-      break;
-    default:
-      return kAudioHardwareUnknownPropertyError;
-    }
-    *outDataSize = needed;
-    return noErr;
-  }
-
-  // Stream properties
-  bool isInput = (inObjectID == kAFObjectStreamInput);
-  switch (inAddress->mSelector) {
-  case kAudioObjectPropertyBaseClass:
-    *(AudioClassID *)outData = kAudioObjectClassID;
-    break;
-  case kAudioObjectPropertyClass:
-    *(AudioClassID *)outData = kAudioStreamClassID;
-    break;
-  case kAudioObjectPropertyOwner:
-    *(AudioObjectID *)outData = kAFObjectDevice;
-    break;
-  case kAudioStreamPropertyIsActive:
-    *(UInt32 *)outData = 1U;
-    break;
-  case kAudioStreamPropertyDirection:
-    *(UInt32 *)outData = isInput ? 1U : 0U; // 1 = input, 0 = output
-    break;
-  case kAudioStreamPropertyTerminalType:
-    *(UInt32 *)outData =
-        isInput ? kAudioStreamTerminalTypeMicrophone
-                : kAudioStreamTerminalTypeSpeaker;
-    break;
-  case kAudioStreamPropertyStartingChannel:
-    *(UInt32 *)outData = 1U;
-    break;
-  case kAudioStreamPropertyLatency:
-    *(UInt32 *)outData = 0U;
-    break;
-  case kAudioStreamPropertyVirtualFormat:
-  case kAudioStreamPropertyPhysicalFormat:
-    *(AudioStreamBasicDescription *)outData = make_stream_asbd(rate, ch);
-    break;
-  case kAudioStreamPropertyAvailableVirtualFormats:
-  case kAudioStreamPropertyAvailablePhysicalFormats: {
-    AudioStreamRangedDescription *desc =
-        (AudioStreamRangedDescription *)outData;
-    for (size_t i = 0; i < kSupportedRateCount; i++) {
-      desc[i].mFormat = make_stream_asbd(kSupportedRates[i], ch);
-      desc[i].mSampleRateRange.mMinimum = kSupportedRates[i];
-      desc[i].mSampleRateRange.mMaximum = kSupportedRates[i];
-    }
-    break;
-  }
-  default:
-    return kAudioHardwareUnknownPropertyError;
-  }
-  *outDataSize = needed;
-  return noErr;
-}
-
-static OSStatus STDMETHODCALLTYPE AF_SetPropertyData(
-    AudioServerPlugInDriverRef inDriver, AudioObjectID inObjectID,
-    pid_t inClientProcessID, const AudioObjectPropertyAddress *inAddress,
-    UInt32 inQualifierDataSize, const void *inQualifierData, UInt32 inDataSize,
-    const void *inData) {
-  (void)inClientProcessID;
-  (void)inQualifierDataSize;
-  (void)inQualifierData;
-  if (!inDriver || !inAddress || !inData)
-    return kAudioHardwareIllegalOperationError;
-  if (inObjectID != kAFObjectDevice ||
-      inAddress->mSelector != kAudioDevicePropertyNominalSampleRate)
-    return kAudioHardwareUnsupportedOperationError;
-  if (inDataSize != sizeof(Float64))
-    return kAudioHardwareBadPropertySizeError;
-
-  Float64 requested = *(const Float64 *)inData;
-  if (!is_supported_rate(requested))
-    return kAudioDeviceUnsupportedFormatError;
-
-  AFDriverInstance *self = (AFDriverInstance *)inDriver;
-  Float64 current = bits_to_double(
-      atomic_load_explicit(&self->sampleRateBits, memory_order_acquire));
-  if (fabs(requested - current) < 0.5)
-    return noErr;
-
-  pthread_mutex_lock(&self->stateLock);
-  AudioServerPlugInHostRef host = self->host;
-  pthread_mutex_unlock(&self->stateLock);
-  if (!host || !host->RequestDeviceConfigurationChange)
-    return kAudioHardwareIllegalOperationError;
-
-  AFSampleRateChangeBox *box =
-      (AFSampleRateChangeBox *)calloc(1, sizeof(AFSampleRateChangeBox));
-  if (!box)
-    return kAudioHardwareUnspecifiedError;
-  box->newSampleRate = requested;
-
-  OSStatus err = host->RequestDeviceConfigurationChange(
-      host, kAFObjectDevice, AF_CONFIG_CHANGE_SAMPLE_RATE, box);
-  if (err != noErr) {
-    free(box);
-  }
-  return err;
-}
-
-// ============================================================================
 // IO Operations (Realtime-safe: zero locks, zero allocations, zero ObjC/CF)
 // ============================================================================
 
@@ -818,8 +247,6 @@ static OSStatus STDMETHODCALLTYPE AF_StartIO(
       if (!self->clients[i].ioRunning) {
         self->clients[i].ioRunning = true;
         self->ioRunningCount++;
-        // Preserve persistent epoch & clockSeed across ordinary start/stop so
-        // reopening a client produces zero random sample-offset jump.
         atomic_store_explicit(&self->isRunningIO, 1U, memory_order_release);
       }
       pthread_mutex_unlock(&self->stateLock);
@@ -873,7 +300,7 @@ static OSStatus STDMETHODCALLTYPE AF_GetZeroTimeStamp(
       atomic_load_explicit(&self->originHostTicks, memory_order_acquire);
   int64_t originSample =
       atomic_load_explicit(&self->originSample, memory_order_acquire);
-  double rate = bits_to_double(
+  double rate = af_bits_to_double(
       atomic_load_explicit(&self->sampleRateBits, memory_order_acquire));
   uint64_t numer =
       atomic_load_explicit(&self->timebaseNumer, memory_order_acquire);
@@ -885,8 +312,6 @@ static OSStatus STDMETHODCALLTYPE AF_GetZeroTimeStamp(
   uint64_t now = driver_now_ticks(self);
   uint64_t elapsedTicks = now >= originTicks ? (now - originTicks) : 0ULL;
 
-  // Rational integer arithmetic from absolute anchor to avoid floating drift.
-  // elapsedSamples = floor(elapsedTicks * numer * rate / (denom * 1e9))
   unsigned __int128 rateInt = (unsigned __int128)llround(rate);
   unsigned __int128 elapsedNs =
       ((unsigned __int128)elapsedTicks * (unsigned __int128)numer) /
@@ -898,8 +323,6 @@ static OSStatus STDMETHODCALLTYPE AF_GetZeroTimeStamp(
   unsigned __int128 cycles = elapsedSamples / period;
   unsigned __int128 ztsSamples = cycles * period;
 
-  // Exact host tick for ztsSamples from originTicks:
-  // ticks = floor(ztsSamples * 1e9 * denom / (rateInt * numer))
   unsigned __int128 ztsTicks =
       (ztsSamples * (unsigned __int128)1000000000ULL *
        (unsigned __int128)denom) /
@@ -1055,7 +478,7 @@ void *AudioflowDriverCreate(CFAllocatorRef allocator,
   mach_timebase_info_data_t tb = {1, 1};
   mach_timebase_info(&tb);
 
-  atomic_init(&self->sampleRateBits, double_to_bits(48000.0));
+  atomic_init(&self->sampleRateBits, af_double_to_bits(48000.0));
   atomic_init(&self->originHostTicks, mach_absolute_time());
   atomic_init(&self->originSample, 0LL);
   atomic_init(&self->clockSeed, 1ULL);
